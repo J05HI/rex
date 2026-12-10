@@ -516,7 +516,7 @@ def main():
         sources = {
             "disk": {"url": "http://127.0.0.1:%d" % disk_port},
             "front": {"url": "http://localhost:%d/files" % front_port, "user": FRONT_USER, "password": FRONT_PASSWORD},
-            "plain": {"url": "http://127.0.0.1:%d" % disk_port},
+            "plain": {"url": "http://127.0.0.1:%d/" % disk_port},
         }
         answers = {name: register(port, name, body) for name, body in sources.items()}
         check("a registration answers the source", all(status == 200 for status, _ in answers.values())
@@ -524,8 +524,17 @@ def main():
                                                  "features": ["probe_digest"]}
               and loads(answers["disk"][1]) == {"name": "disk", "url": sources["disk"]["url"], "features": ["probe_digest"]},
               answers)
+        register(port, "front", {"url": sources["disk"]["url"] + "/other-directory"})
+        register(port, "front", {"url": sources["disk"]["url"], "bearer": BYTES_TOKEN})
+        register(port, "front", sources["front"])
         status, again = register(port, "front", sources["front"])
         check("registering the same again answers the same", status == 200 and again == answers["front"][1], again)
+        register(port, "disk", sources["disk"])
+        register(port, "plain", sources["plain"])
+        with open(os.path.join(work, "server.log"), errors="replace") as stream:
+            warnings = [line for line in stream if "share a byte URL" in line]
+        check("only the pair sharing the complete byte URL is logged, once across repeat registrations",
+              len(warnings) == 1 and "SOURCES disk and plain" in warnings[0], warnings)
         status, listed = call(port, "/rex/sources")
         status_one, one = call(port, "/rex/sources/front")
         check("GET lists every source and shows one, its auth only by kind",
@@ -610,12 +619,17 @@ def main():
         status_read, raw = call(port, disk_part, headers={"Range": "bytes=0-99"})
         check("a restart keeps the registered sources, the last registration of each",
               listed == [("disk", "http://127.0.0.1:%d" % moved_port), ("front", sources["front"]["url"]),
-                         ("plain", sources["plain"]["url"])] and status_read == 206 and raw == BODY[::-1][:100],
+                         ("plain", sources["plain"]["url"].rstrip("/"))] and status_read == 206 and raw == BODY[::-1][:100],
               (listed, status_read))
         status, raw = call(port, front_part, headers={"Range": "bytes=100-199"})
         check("with their credentials: the source behind basic auth still streams",
               status == 206 and raw == BODY[100:200], status)
         check("and never logged one", FRONT_PASSWORD not in open(os.path.join(work, "server.log"), errors="replace").read())
+        register(port, "disk", sources["disk"])
+        with open(os.path.join(work, "server.log"), errors="replace") as stream:
+            warnings_after_restart = stream.read().count("SOURCES disk and plain share a byte URL")
+        check("a registration matching the restored source warns again after restart",
+              warnings_after_restart == 2, warnings_after_restart)
     finally:
         stop(process, log)
         shutil.rmtree(work, ignore_errors=True)

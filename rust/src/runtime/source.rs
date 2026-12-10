@@ -228,6 +228,10 @@ impl Source {
         self.auth.as_deref()
     }
 
+    pub(super) fn shares_byte_endpoint(&self, other: &Self) -> bool {
+        self.base == other.base && self.auth == other.auth
+    }
+
     pub(super) fn subtitle_url(&self, role: &str) -> Option<&str> {
         let subtitles = self.record.get("subtitles")?;
         if subtitles.get(role)?.as_bool()? { subtitles.get("url")?.as_str() } else { None }

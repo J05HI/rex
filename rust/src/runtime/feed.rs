@@ -837,6 +837,14 @@ fn sources(shared: &SharedRuntime, request: &Request, name: &str) -> Response {
                 public["unreachable"] = json!(error);
             }
             let mut guard = lock(shared);
+            for other in guard.sources.iter().filter(|other| other.name != name && source.shares_byte_endpoint(other)) {
+                let mut names = [name, other.name.as_str()];
+                names.sort_unstable();
+                let [a, b] = names;
+                if first_time(format!("shared source URL: {a} {b}")) {
+                    warning!("SOURCES {a} and {b} share a byte URL. See GET /rex/sources for their registrations. If one was renamed, check which name still pushes before removing the old source. Both names keep their items.");
+                }
+            }
             let changed = guard.sources.iter().find(|known| known.name == name).map(|known| &known.record) != Some(&source.record);
             let declared = source.clone();
             let uncurated = guard.sources.iter().any(|known| known.name == name && known.record["curation"] == json!(true))

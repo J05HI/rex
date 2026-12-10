@@ -98,6 +98,11 @@ Each registration also opens one TCP connection to the url's host and port (3 s,
 sent); when that fails the `200` carries `unreachable`, the connection error naming the address
 tried, and rex logs `cannot reach` with it, but the source is registered all the same.
 
+When a registration finds another name with the same byte URL and credentials, rex logs the two names
+once per run. It compares the full URL as written, ignoring trailing slashes. Both
+sources keep their items. If you renamed a source, check which name is still pushing
+before using the two-step source deletion below to remove the obsolete registration and its items.
+
 A malformed `directories` entry never refuses the source: one typo in a config would stop its
 whole feed. The entry is left out, the rest register, and the `200` answers each one left out
 with why, its reason naming the directory it is about; rex logs each reason once since its
