@@ -13210,6 +13210,16 @@ picks' rule), inside the escaped path too, every other parameter and an ordinary
 byte. A start drops them from an older build's queues and rewrites the file as for the picks
 (`queue_source_credential_tests` in `runtime.rs`).
 
+On December 10 a disposable PMS 1.42.2 returned a dummy token in the queue source on both
+creation and read. The December 7 rex nightly kept the same token in its SQLite journal after a
+second queue from the same client replaced the first. Only the replacement was still in the live
+table. The recorded database and WAL are in `tests/fixtures/replaced_queue_s859`.
+
+The first start over an older writer compacts the live database and truncates its journal. An
+open reader can delay truncation. The server retries after the reader finishes and remembers a
+pending checkpoint across restarts. A save by a rolled-back binary marks the database for another
+cleanup on upgrade. Earlier backups and files set aside during import keep their original contents.
+
 ## Every install its own identity (2026-10-13)
 
 plexlab's outbound capture (1.43.4, 2026-09-12) shows what a real PMS sends as

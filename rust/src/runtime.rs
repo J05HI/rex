@@ -903,6 +903,7 @@ pub struct Runtime {
     /// What the state database holds as of the last snapshot; a snapshot writes only
     /// the difference (`store.rs`).
     store_cache: store::Cache,
+    credential_checkpoint_pending: bool,
     /// Bumped whenever the spelling vocabulary is replaced (it is never edited in
     /// place), so a save rewrites it only then rather than serialising it every time.
     spelling_serial: u64,
@@ -1182,6 +1183,7 @@ impl Runtime {
             save_serial: 0,
             pending_save: None,
             store_cache: store::Cache::default(),
+            credential_checkpoint_pending: false,
             spelling_serial: 0,
             spelling_saved: 0,
             versions_saved: HashMap::new(),
@@ -1223,17 +1225,22 @@ impl Runtime {
             let clean = runtime.catalog.unchanged();
             runtime.catalog.attach(&path, key_of, clean);
         }
-        if runtime.migrate_list_guids() {
-            // Commit newly minted UUIDs before any client can observe them.
+        // load_state has imported or set aside legacy files. A database first
+        // created by the save below cannot contain earlier writers' pages.
+        let cleanup_path = runtime.state_path.clone().filter(|path| path.is_file());
+        if dropped {
+            if let Some(path) = &cleanup_path {
+                store::require_credential_cleanup(path)?;
+            }
+        }
+        // Persist both the UUIDs and the sanitized rows before accepting any requests.
+        if runtime.migrate_list_guids() || dropped {
             runtime.save_state()?;
         }
-        // Card 859: a pick an older build stored with its credential. Saved at once, and the file
-        // rewritten whole, or the replaced row's bytes stay in a free page and the WAL.
-        if let Some(path) = runtime.state_path.clone().filter(|_| dropped) {
-            runtime.save_state()?;
-            match store::compact(&path) {
-                Ok(()) => info!("STATE picks by url and play queues kept from an older build no longer hold their credentials"),
-                Err(error) => warning!("STATE picks by url and play queues lost their credentials, but {} still holds the old bytes: {error}", path.display()),
+        if let Some(path) = &cleanup_path {
+            match store::clean_credential_residue(path) {
+                Ok(finished) => runtime.credential_checkpoint_pending = !finished,
+                Err(error) => warning!("STATE credential cleanup for {} will retry on the next start: {error}", path.display()),
             }
         }
         Ok(runtime)
@@ -23802,10 +23809,10 @@ const RELEASE_FREE_MEMORY_ROWS: usize = 1000;
 fn start_state_saver(runtime: SharedRuntime) {
     // A transcoder needs the orderly stop too, state file or none: its FFmpegs are stopped on
     // the way out (`Transcoder::stop_all`).
-    let enabled = runtime
-        .lock()
-        .map(|runtime| runtime.state_path.is_some() || runtime.transcoder.is_some())
-        .unwrap_or(false);
+    let (enabled, mut checkpoint_path) = runtime.lock().map(|runtime| (
+        runtime.state_path.is_some() || runtime.transcoder.is_some(),
+        runtime.state_path.clone().filter(|_| runtime.credential_checkpoint_pending),
+    )).unwrap_or_default();
     if !enabled {
         return;
     }
@@ -23816,9 +23823,20 @@ fn start_state_saver(runtime: SharedRuntime) {
         // saved two seconds after the first request that dirtied the state.
         let interval = std::time::Duration::from_secs(2);
         let mut dirty_since: Option<std::time::Instant> = None;
+        let mut last_checkpoint = std::time::Instant::now();
         loop {
             thread::sleep(std::time::Duration::from_millis(100));
             let terminate = TERMINATE.load(std::sync::atomic::Ordering::SeqCst);
+            if let Some(path) = checkpoint_path.as_deref().filter(|_| {
+                !terminate && last_checkpoint.elapsed() >= std::time::Duration::from_secs(5)
+            }) {
+                match store::finish_credential_checkpoint(path) {
+                    Ok(true) => checkpoint_path = None,
+                    Ok(false) => (),
+                    Err(error) => warning!("STATE could not finish the pending credential cleanup: {error}"),
+                }
+                last_checkpoint = std::time::Instant::now();
+            }
             let mut guard = runtime
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner());

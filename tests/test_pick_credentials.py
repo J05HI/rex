@@ -8,17 +8,23 @@ fetched for a pick, not the url: plexlab's `user_thumb_url` for a poster picked 
 `metadata://posters/<agent>_<sha1>`. rex now fetches such a url at once and keeps its bytes under
 the url without its credential, and a start cleans what an older build stored.
 
-Two legs:
+Three checks:
 
 * the cleanup: `fixtures/pick_credentials_s859.sql` is a database the unfixed build (36c147df)
   wrote after five picks carrying a marker credential (an item's poster and backdrop, a
   playlist's poster, a collection's backdrop and clear logo). A start must leave none of the
   markers anywhere in the database's files, and keep each pick without its credential.
+* a replaced queue: the compressed database and journal in fixtures/replaced_queue_s859
+  came from rex's Dec 7 nightly with catalog_ui.json. One client POSTed an owned queue for
+  movie 1009 with a dummy token and then an owned queue for the same movie without it.
+  The remaining queue must survive while the first queue's bytes are removed.
 * a pick now: a poster picked by a public url carrying a token is stored without it, and still
   served, before and after a restart. It needs raw.githubusercontent.com; offline it is skipped.
 
     python3 tests/test_pick_credentials.py
 """
+from contextlib import closing
+import gzip
 import json
 import os
 import re
@@ -58,8 +64,13 @@ def markers(directory):
     """Every marker credential left in any file of the database (its WAL and journal too)."""
     found = set()
     for name in os.listdir(directory):
-        with open(os.path.join(directory, name), "rb") as handle:
-            found.update(match.decode() for match in MARKER.findall(handle.read()))
+        if os.name == "nt" and name.endswith("-shm"):
+            continue  # SQLite locks the WAL index on Windows. The frames are in -wal.
+        try:
+            with open(os.path.join(directory, name), "rb") as handle:
+                found.update(match.decode() for match in MARKER.findall(handle.read()))
+        except FileNotFoundError:
+            continue  # SQLite removed a sidecar after listdir.
     return sorted(found)
 
 
@@ -155,6 +166,52 @@ def cleanup_leg():
         shutil.rmtree(directory, ignore_errors=True)
 
 
+def replaced_queue_leg():
+    # A Dec 7 nightly received two owned queues from the same client. Its second
+    # source had no token, but the first POST's dummy token survived in the WAL.
+    fixture = os.path.join(HERE, "fixtures", "replaced_queue_s859")
+    with tempfile.TemporaryDirectory(prefix="rex-859-queue-") as directory:
+        state = os.path.join(directory, "rex.db")
+        for name, archive in (("rex.db", "database.gz"), ("rex.db-wal", "journal.gz")):
+            with gzip.open(os.path.join(fixture, archive), "rb") as source:
+                with open(os.path.join(directory, name), "wb") as target:
+                    shutil.copyfileobj(source, target)
+        check("the Dec 7 writer left the replaced queue's marker", markers(directory) == ["REPLICATE859replaced"])
+        # Hold a snapshot while rex starts. It can compact the database, but SQLite
+        # must retain the old frames until that reader lets go.
+        reader = sqlite3.connect(state)
+        reader.execute("BEGIN")
+        reader.execute("SELECT count(*) FROM row").fetchone()
+        try:
+            server = Server(os.path.join(HERE, "catalog_ui.json"), state)
+            try:
+                check("the replacement queue is available while a reader holds the old journal",
+                      server.json("/playQueues/3").get("size") == 1 and markers(directory))
+                reader.close()
+                deadline = time.monotonic() + 15
+                while markers(directory) and time.monotonic() < deadline:
+                    time.sleep(0.1)
+                remaining = markers(directory)
+                check("the running server clears the journal after the reader finishes", not remaining, remaining)
+            finally:
+                server.stop()
+        finally:
+            reader.close()
+        with closing(sqlite3.connect(state)) as connection:
+            compacted_schema = connection.execute("PRAGMA schema_version").fetchone()
+        server = Server(os.path.join(HERE, "catalog_ui.json"), state)
+        try:
+            queue = server.json("/playQueues/3")
+            check("another start keeps the replacement queue and its ordinary query",
+                  queue.get("size") == 1 and queue.get("playQueueSourceURI")
+                  == "library://x/item/%2Flibrary%2Fmetadata%2F1009%3FincludeCollections%3D1")
+            with closing(sqlite3.connect(state)) as connection:
+                check("another start leaves the clean database alone",
+                      not markers(directory) and connection.execute("PRAGMA schema_version").fetchone() == compacted_schema)
+        finally:
+            server.stop()
+
+
 def pick_leg():
     try:
         with urllib.request.urlopen(POSTER, timeout=20) as response:
@@ -201,6 +258,7 @@ def pick_leg():
 
 def main():
     cleanup_leg()
+    replaced_queue_leg()
     pick_leg()
     passed = sum(results)
     print("%d/%d checks passed" % (passed, len(results)))
