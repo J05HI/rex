@@ -313,9 +313,14 @@ mobile data with no certificate warning. If the phone fails, the port is not for
 behind CGNAT without IPv6, rex is reached over IPv6 only and the phone's network has none (below),
 or the certificate is still being issued.
 
-Do not put a Cloudflare tunnel in front. Every byte would pass through your host and then
-Cloudflare. Cloudflare also drops the `Range` of a file's first read. rex then serves the
-whole file and every play start pulls all of it from your source.
+Avoid a Cloudflare Tunnel for video. In our proxy test the tunnel dropped the first
+`Range` header, so rex sent the whole file when the player asked for only the first 100 bytes.
+
+With [redirect](#apps-downloading-straight-from-the-source), a player that follows a provider
+link gets the video directly. Conversions and files the source serves itself still go through
+rex and the tunnel. With `redirect-only`, those plays fail instead. In all three modes the
+player still requests posters and library details from rex through the tunnel. rex fetches
+missing poster images from the artwork source and can serve cached copies.
 
 No public IPv4 at home (CGNAT, DS-Lite) but IPv6: rex-direct also points its public name at
 rex's IPv6 address, once DMM has connected to rex there and found the same server (rex nightly
