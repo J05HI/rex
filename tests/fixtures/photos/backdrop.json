@@ -1,0 +1,361 @@
+{
+  "server": "Plex Media Server 1.43.6.11212-fa660d0cd, isolated and unclaimed",
+  "date": "2026-12-12",
+  "target": "/library/metadata/1/art/1797114075",
+  "source": "backdrop.jpg",
+  "answers": [
+    {
+      "query": "width=1920&height=1334&minSize=1&upscale=1&opacity=10&background=343a3f",
+      "status": 200,
+      "type": "image/jpeg",
+      "sha256": "1891c31bcbf6b6e0b59dc3dffd8475081fa3feb392173b62e81b23178b052bba",
+      "size": [
+        2372,
+        1334
+      ],
+      "format": "JPEG",
+      "left": [
+        48,
+        51,
+        82
+      ],
+      "right": [
+        69,
+        59,
+        57
+      ]
+    },
+    {
+      "query": "width=1920&height=1334&minSize=1&upscale=1",
+      "status": 200,
+      "type": "image/jpeg",
+      "sha256": "e8ed6842c61eab518195aac38713846c4137eca703faf10a3a018be4bc08b15b",
+      "size": [
+        2372,
+        1334
+      ],
+      "format": "JPEG",
+      "left": [
+        0,
+        0,
+        254
+      ],
+      "right": [
+        231,
+        88,
+        22
+      ]
+    },
+    {
+      "query": "width=1920&height=1334&minSize=1&upscale=1&opacity=10",
+      "status": 200,
+      "type": "image/jpeg",
+      "sha256": "e8ed6842c61eab518195aac38713846c4137eca703faf10a3a018be4bc08b15b",
+      "size": [
+        2372,
+        1334
+      ],
+      "format": "JPEG",
+      "left": [
+        0,
+        0,
+        254
+      ],
+      "right": [
+        231,
+        88,
+        22
+      ]
+    },
+    {
+      "query": "width=1920&height=1334&minSize=1&upscale=1&background=343a3f",
+      "status": 200,
+      "type": "image/jpeg",
+      "sha256": "e8ed6842c61eab518195aac38713846c4137eca703faf10a3a018be4bc08b15b",
+      "size": [
+        2372,
+        1334
+      ],
+      "format": "JPEG",
+      "left": [
+        0,
+        0,
+        254
+      ],
+      "right": [
+        231,
+        88,
+        22
+      ]
+    },
+    {
+      "query": "width=240&height=135",
+      "status": 200,
+      "type": "image/jpeg",
+      "sha256": "b77bf123192e8c81e09c174b6ff3d7dac9ede14e13aa9486076414143894da8b",
+      "size": [
+        240,
+        135
+      ],
+      "format": "JPEG",
+      "left": [
+        0,
+        0,
+        254
+      ],
+      "right": [
+        231,
+        88,
+        22
+      ]
+    },
+    {
+      "query": "width=240&height=135&opacity=50&background=ff0000",
+      "status": 200,
+      "type": "image/jpeg",
+      "sha256": "f3f09482de1216509e7b148226a659b73befa0e3e439ab2537e91e89067fa624",
+      "size": [
+        240,
+        135
+      ],
+      "format": "JPEG",
+      "left": [
+        126,
+        0,
+        126
+      ],
+      "right": [
+        242,
+        43,
+        12
+      ]
+    },
+    {
+      "query": "width=240&height=135&opacity=10&background=000000",
+      "status": 200,
+      "type": "image/jpeg",
+      "sha256": "18d9c1fb9d6e7c4c9fd954b834622b9e87b8b5ce464ef08f7dc760ab9caa478e",
+      "size": [
+        240,
+        135
+      ],
+      "format": "JPEG",
+      "left": [
+        0,
+        0,
+        24
+      ],
+      "right": [
+        22,
+        8,
+        5
+      ]
+    },
+    {
+      "query": "width=240&height=135&opacity=0&background=343a3f",
+      "status": 200,
+      "type": "image/jpeg",
+      "sha256": "c4973b2dd5aeff560bcf7eacf141abc1a0364bea66693051eeaa2987bc5f5ddc",
+      "size": [
+        240,
+        135
+      ],
+      "format": "JPEG",
+      "left": [
+        53,
+        57,
+        66
+      ],
+      "right": [
+        53,
+        57,
+        66
+      ]
+    },
+    {
+      "query": "width=240&height=135&opacity=100&background=343a3f",
+      "status": 200,
+      "type": "image/jpeg",
+      "sha256": "b77bf123192e8c81e09c174b6ff3d7dac9ede14e13aa9486076414143894da8b",
+      "size": [
+        240,
+        135
+      ],
+      "format": "JPEG",
+      "left": [
+        0,
+        0,
+        254
+      ],
+      "right": [
+        231,
+        88,
+        22
+      ]
+    },
+    {
+      "query": "width=240&height=135&opacity=120&background=343a3f",
+      "status": 200,
+      "type": "image/jpeg",
+      "sha256": "b77bf123192e8c81e09c174b6ff3d7dac9ede14e13aa9486076414143894da8b",
+      "size": [
+        240,
+        135
+      ],
+      "format": "JPEG",
+      "left": [
+        0,
+        0,
+        254
+      ],
+      "right": [
+        231,
+        88,
+        22
+      ]
+    },
+    {
+      "query": "width=240&height=135&opacity=-5&background=343a3f",
+      "status": 200,
+      "type": "image/jpeg",
+      "sha256": "b77bf123192e8c81e09c174b6ff3d7dac9ede14e13aa9486076414143894da8b",
+      "size": [
+        240,
+        135
+      ],
+      "format": "JPEG",
+      "left": [
+        0,
+        0,
+        254
+      ],
+      "right": [
+        231,
+        88,
+        22
+      ]
+    },
+    {
+      "query": "width=240&height=135&opacity=10&background=fff",
+      "status": 200,
+      "type": "image/jpeg",
+      "sha256": "b77bf123192e8c81e09c174b6ff3d7dac9ede14e13aa9486076414143894da8b",
+      "size": [
+        240,
+        135
+      ],
+      "format": "JPEG",
+      "left": [
+        0,
+        0,
+        254
+      ],
+      "right": [
+        231,
+        88,
+        22
+      ]
+    },
+    {
+      "query": "width=240&height=135&opacity=10&background=badvalue",
+      "status": 200,
+      "type": "image/jpeg",
+      "sha256": "b77bf123192e8c81e09c174b6ff3d7dac9ede14e13aa9486076414143894da8b",
+      "size": [
+        240,
+        135
+      ],
+      "format": "JPEG",
+      "left": [
+        0,
+        0,
+        254
+      ],
+      "right": [
+        231,
+        88,
+        22
+      ]
+    },
+    {
+      "query": "width=240&height=135&opacity=10&background=ffffff&format=png",
+      "status": 200,
+      "type": "image/png",
+      "sha256": "d9bbe153e636a1b34742842c5ad557d3b604e4a16f022d66af1e18fb550d2a7a",
+      "size": [
+        240,
+        135
+      ],
+      "format": "PNG",
+      "left": [
+        230,
+        230,
+        254
+      ],
+      "right": [
+        252,
+        238,
+        232
+      ]
+    },
+    {
+      "query": "width=240&height=135&opacity=50",
+      "status": 200,
+      "type": "image/jpeg",
+      "sha256": "b77bf123192e8c81e09c174b6ff3d7dac9ede14e13aa9486076414143894da8b",
+      "size": [
+        240,
+        135
+      ],
+      "format": "JPEG",
+      "left": [
+        0,
+        0,
+        254
+      ],
+      "right": [
+        231,
+        88,
+        22
+      ]
+    },
+    {
+      "query": "width=240&height=135&background=ff0000",
+      "status": 200,
+      "type": "image/jpeg",
+      "sha256": "b77bf123192e8c81e09c174b6ff3d7dac9ede14e13aa9486076414143894da8b",
+      "size": [
+        240,
+        135
+      ],
+      "format": "JPEG",
+      "left": [
+        0,
+        0,
+        254
+      ],
+      "right": [
+        231,
+        88,
+        22
+      ]
+    }
+  ],
+  "nested": [
+    [
+      "width=240&height=190",
+      [
+        240,
+        135
+      ]
+    ],
+    [
+      "width=180&height=105",
+      [
+        180,
+        101
+      ]
+    ]
+  ],
+  "procedure": "Plex Web backdrop request from #555 and manual controls. Uploaded the generated two-colour JPEG as local art. Each answer records the centre of each colour patch at 1/4 and 3/4 width. Nested requests wrap the plain full-size request, then the previous wrapper."
+}

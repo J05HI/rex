@@ -1759,8 +1759,8 @@ the fetched bytes through unchanged. The client gates those filters on a VERSION
 comparison (`imageFilters: "0.9.9.13"` in its feature table) and rex advertises
 1.42.2, so it does send them -- background art renders sharp and fully opaque where
 it should be blurred and dimmed. Recorded as a limitation, not a gap to be papered
-over. (Since 2026-11-17 an FFmpeg fits the picture and honours `format=png`; the filters still are
-not emulated: "The photo transcoder, measured".)
+over. An FFmpeg now fits the picture, honours `format=png` and dims a backdrop with the requested
+background. Blur remains unsupported. See "The photo transcoder, measured".
 
 #### An unknown SINGLE-segment path is a 200, not a 404
 
@@ -16242,8 +16242,8 @@ urls, and pictures made for it and served on its own network: a 300x200 JPEG wit
   and 100. The value is read by its low seven bits: -1, 0, 128 and 256 are 75; 101, 127 and 255 are
   100; 129 is 1, 150 22, 200 72, 300 44. The grid tile was 18,273 bytes; at quality 10 4,107, at 90
   31,297, at 100 102,631; `format=png` 144,737.
-- `blur=20` blurred the tile (3,082 bytes); `opacity=50` and `background=ff0000` changed nothing on
-  an opaque JPEG.
+- `blur=20` blurred the tile (3,082 bytes); `opacity=50` and `background=ff0000` each changed nothing on
+  an opaque JPEG when sent alone.
 - By its metadata-static url the poster was the same file and the same 18,273-byte tile; by TMDB's
   `original` (1000x1500, 338 KB) a 240x360 tile of 21,996 bytes.
 
@@ -16695,3 +16695,20 @@ Not reproduced: the report's "subtitles never appear, even with the GPU". On the
 nightly burned this clip's SRT into the picture ("Line 6 at 10 s" in the frame at 10.9 s). Its
 first segment took 9.9 s and each 2 s segment about 2.5-5 s after it, short of real time on two
 cores. That is the stutter, but the reporter's missing text on a real source is unexplained.
+
+## Plex Web backdrop dimming (2026-12-12)
+
+Plex Web requested `width=1920&height=1334&minSize=1&upscale=1&opacity=10&background=343a3f`
+for a library item's art. On an isolated PMS 1.43.6.11212, the two parameters **together**
+blended a 1280×720 JPEG with the given RGB colour. The orange patch went from (231,88,22) to
+(69,59,57) and the image covered the box at 2372×1334. Either parameter alone returned the
+same bytes as the plain resize. Two and three nested requests for the plain image returned
+240×135 and 180×101 on both servers.
+
+`tests/fixtures/photos/backdrop.json` records the responses for the generated `backdrop.jpg`.
+PMS answered a solid background at zero opacity and the plain image at 100, 120 and -5 or
+with a short or malformed colour. With FFmpeg, rex now blends each RGB channel after resizing
+and caches the result separately by opacity and colour. On 2bffc344 the dimmed and plain JPEG
+requests shared a single cache entry and the full-brightness result. The test compares
+both colour patches with a tolerance for different JPEG encoders. Transparent inputs were
+not measured.

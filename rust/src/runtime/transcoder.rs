@@ -392,6 +392,7 @@ pub(super) struct PhotoFit {
     /// `format=`: `Some(true)` PNG, `Some(false)` JPEG, `None` as the source (PNG stays PNG).
     png: Option<bool>,
     quality: u32,
+    tint: Option<(u8, [u8; 3])>,
     ffmpeg: std::path::PathBuf,
     dir: Option<std::path::PathBuf>,
 }
@@ -427,13 +428,26 @@ impl PhotoFit {
             Some(value) if value > 0 && value % 128 != 0 => (value % 128).min(100) as u32,
             _ => 75,
         };
+        // PMS leaves a JPEG alone unless the opacity and six-digit background
+        // occur together. Only parsed numbers can enter the FFmpeg filter.
+        let tint = side("opacity").filter(|n| (0..100).contains(n)).and_then(|opacity| {
+            let hex = query.get("background")?;
+            if hex.len() != 6 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+                return None;
+            }
+            let [_, r, g, b] = u32::from_str_radix(hex, 16).ok()?.to_be_bytes();
+            Some((opacity as u8, [r, g, b]))
+        });
         let mut digest = Sha1::new();
         digest.update(picture);
         digest.update(format!(" {width}x{height} {cover} {upscale} {png:?} {quality}").as_bytes());
+        if let Some((opacity, [r, g, b])) = tint {
+            digest.update([opacity, r, g, b]);
+        }
         digest.update(FITTED_VERSION.as_bytes());
         let key = digest.finalize().iter().map(|byte| format!("{byte:02x}")).collect::<String>();
         let enabled = artwork_cache_budget().is_some();
-        Some(Self { key, width, height, cover, upscale, png, quality, ffmpeg, dir: enabled.then(|| dir.join("artwork-cache")) })
+        Some(Self { key, width, height, cover, upscale, png, quality, tint, ffmpeg, dir: enabled.then(|| dir.join("artwork-cache")) })
     }
 
     /// A kept answer, from memory or disk.
@@ -477,7 +491,12 @@ impl PhotoFit {
         // EXIF orientation applied here rather than by FFmpeg: Ubuntu 22.04's FFmpeg 4.4 left the
         // orientation-6 picture sideways, jellyfin's 8.1.3 and FFmpeg 9.0 turned it themselves.
         let turn = ["", "", "hflip,", "hflip,vflip,", "vflip,", "transpose=0,", "transpose=1,", "transpose=3,", "transpose=2,"];
-        let filter = format!("{}scale={to_width}:{to_height}", turn.get(orientation).copied().unwrap_or(""));
+        let mut filter = format!("{}scale={to_width}:{to_height}", turn.get(orientation).copied().unwrap_or(""));
+        if let Some((opacity, [r, g, b])) = self.tint {
+            // Blend each channel with the solid background after scaling.
+            let channel = |value: u8| format!("(val*{opacity}+{value}*{})/100", 100 - opacity);
+            filter.push_str(&format!(",lutrgb=r={}:g={}:b={}", channel(r), channel(g), channel(b)));
+        }
         let png = self.png.unwrap_or(demuxer == "png_pipe");
         match scale_image(&self.ffmpeg, picture, demuxer, &filter, png, qscale(self.quality)) {
             Some(body) => Some((body, if self.png == Some(true) { "image/png" } else { "image/jpeg" }.to_string())),
@@ -771,6 +790,24 @@ mod image_cache_tests {
             compared += 1;
         }
         assert!(compared >= 60, "{compared}");
+    }
+
+    #[test]
+    fn only_a_valid_opacity_and_background_together_change_the_cache_key() {
+        let fixture: serde_json::Value = serde_json::from_str(include_str!("../../../tests/fixtures/photos/backdrop.json")).unwrap();
+        let mut keys = HashMap::new();
+        for row in fixture["answers"].as_array().unwrap() {
+            let query = row["query"].as_str().unwrap().split('&').map(|pair| {
+                let (name, value) = pair.split_once('=').unwrap();
+                (name.to_string(), value.to_string())
+            }).collect();
+            let fit = PhotoFit::new(&query, b"backdrop", "ffmpeg".into(), std::env::temp_dir()).unwrap();
+            let digest = row["sha256"].as_str().unwrap();
+            for (known, key) in &keys {
+                assert_eq!(*known == digest, key == &fit.key, "{}", row["query"]);
+            }
+            keys.insert(digest, fit.key);
+        }
     }
 
     #[test]
