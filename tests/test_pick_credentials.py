@@ -179,14 +179,28 @@ def replaced_queue_leg():
         check("the Dec 7 writer left the replaced queue's marker", markers(directory) == ["REPLICATE859replaced"])
         # Hold a snapshot while rex starts. It can compact the database, but SQLite
         # must retain the old frames until that reader lets go.
+        def cleanup_state():
+            # Opening and closing the database or -shm as a raw file here can release
+            # this process's SQLite locks on Unix. Inspect via SQLite until the reader closes.
+            with closing(sqlite3.connect(state)) as connection:
+                phase = connection.execute("SELECT value FROM meta WHERE key='format'").fetchone()
+                return phase, connection.execute("PRAGMA schema_version").fetchone()
+
         reader = sqlite3.connect(state)
         reader.execute("BEGIN")
         reader.execute("SELECT count(*) FROM row").fetchone()
         try:
             server = Server(os.path.join(HERE, "catalog_ui.json"), state)
             try:
+                pending = cleanup_state()
                 check("the replacement queue is available while a reader holds the old journal",
-                      server.json("/playQueues/3").get("size") == 1 and markers(directory))
+                      server.json("/playQueues/3").get("size") == 1 and os.path.getsize(state + "-wal") > 0)
+            finally:
+                server.stop()
+            server = Server(os.path.join(HERE, "catalog_ui.json"), state)
+            try:
+                check("a restart with the reader still active resumes the checkpoint without another compaction",
+                      pending[0] == ("rex-sqlite-2-checkpoint",) and cleanup_state() == pending)
                 reader.close()
                 deadline = time.monotonic() + 15
                 while markers(directory) and time.monotonic() < deadline:
