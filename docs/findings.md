@@ -1383,6 +1383,14 @@ non-numeric ratingKey is a **404**, and
 src when it CAN direct play, which is rex's only path -- is a **400** on both
 reference servers rather than the catch-all 404.
 
+**Direct play with a selected external subtitle, 2026-12-13.** Plex Web 4.147.1 on
+Chrome 158 requests the subtitle separately. The [captured request](../tests/fixtures/subtitles/plex_web_direct.json)
+on PMS 1.42.2.10156-f737b826c returned 400 before the playback decision. With a matching
+session decision and a selected English SRT beside a generated MP4, the same request
+returned 200 and a chunked ASS document as `application/octet-stream`. Offset 7 with
+`copyts=1` kept both original cues. The earlier unconditional 400 left the video playing
+with no visible text.
+
 #### The History page filters and sorts
 
 `/status/sessions/history/all` honours `accountID`, `deviceID`,

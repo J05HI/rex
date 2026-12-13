@@ -9181,9 +9181,7 @@ impl Runtime {
                     self.route_decision(&query, &request.headers)
                 }
             }
-            ("GET" | "HEAD", "/subtitles/:/transcode/universal/start") => {
-                Response::error(400, "rex: bad request")
-            }
+            ("GET" | "HEAD", "/subtitles/:/transcode/universal/start") => self.direct_subtitles(&query, request),
             ("GET" | "HEAD", "/hubs") => self.route_hubs(&query),
             ("GET" | "HEAD", "/hubs/search") => {
                 // Cycle 54/55: a `sectionId` that parses as an int32 and names no
@@ -25153,6 +25151,16 @@ fn handle_connection<S: Read + Write + PollRead>(
             // A seek's new stream holds the playback's place by now; only the last one frees it.
             if transcoder.for_playback(account, &playback).is_none() {
                 guard.release_stream_admission(account, &playback);
+            }
+            break;
+        }
+        if request_path == "/subtitles/:/transcode/universal/start" && response.status == 200 {
+            wire::write_enveloped_head(&mut stream, &response, &envelope, false, None)?;
+            if request.method == "GET" {
+                let body = subtitles::direct_ass(&response.body);
+                write!(stream, "{:x}\r\n", body.len()).and_then(|_| stream.write_all(&body))
+                    .and_then(|_| stream.write_all(b"\r\n0\r\n\r\n")).and_then(|_| stream.flush()).map_err(|e| e.to_string())?;
+                runtime.lock().unwrap_or_else(PoisonError::into_inner).record_bytes(&owner, body.len() as u64);
             }
             break;
         }
