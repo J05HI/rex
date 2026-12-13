@@ -27394,6 +27394,57 @@ mod migration_tests {
     }
 
     #[test]
+    fn small_feed_updates_do_not_build_every_version_slot() {
+        let dir = work("version-slots");
+        let path = dir.join("catalog.json");
+        fs::write(&path, catalog().to_string()).unwrap();
+        let mut runtime = Runtime::load(options(&path, &dir.join("rex.db"))).unwrap();
+        let fixture = versions_fixture();
+        for index in 0..4000 {
+            let mut item = fixture["items"][index % 3].clone();
+            item["ratingKey"] = json!(index.to_string());
+            item["_sid"] = json!(index.to_string());
+            item["parentRatingKey"] = json!((5000 + index / 3).to_string());
+            runtime.catalog.add(item);
+        }
+        let _ = runtime.catalog.hot();
+        for keys in [HashSet::new(), HashSet::from(["2".to_string(), "3".to_string()])] {
+            let before = crate::test_alloc::held();
+            crate::test_alloc::reset_peak();
+            let start = std::time::Instant::now();
+            let folded = runtime.fold_versions(Some(&keys), &HashSet::new());
+            let bytes = crate::test_alloc::peak() - before;
+            eprintln!("{} touched: {:?}, {bytes} bytes", keys.len(), start.elapsed());
+            assert!(folded.is_empty());
+            assert!(bytes < 100_000, "{bytes} bytes for {} touched rows", keys.len());
+        }
+    }
+
+    #[test]
+    fn indexed_version_slots_match_a_full_pass_on_recorded_releases() {
+        let episodes: Value = serde_json::from_str(include_str!("../../tests/fixtures/feed/versions_1017.json")).unwrap();
+        let movies: Value = serde_json::from_str(include_str!("../../tests/fixtures/feed/duplicate_releases.json")).unwrap();
+        let rows: Vec<_> = [&episodes, &movies].into_iter().flat_map(|data| data["rows"].as_array().unwrap()).collect();
+        // One touched release per group, including episodes with different guids.
+        let keys = ["161429", "148968", "166114", "156653", "121691"].map(String::from).into_iter().collect();
+        let run = |name, only: Option<&HashSet<String>>| {
+            let dir = work(name);
+            let path = dir.join("catalog.json");
+            fs::write(&path, catalog().to_string()).unwrap();
+            let mut runtime = Runtime::load(options(&path, &dir.join("rex.db"))).unwrap();
+            for row in &rows {
+                runtime.catalog.add((**row).clone());
+            }
+            let folded = runtime.fold_versions(only, &HashSet::new());
+            let survivors: Vec<_> = rows.iter().filter_map(|row| runtime.catalog.get(row["ratingKey"].as_str().unwrap()).cloned()).collect();
+            (folded, survivors)
+        };
+        let full = run("all-version-slots", None);
+        assert!(full.0.len() >= 4);
+        assert_eq!(run("indexed-version-slots", Some(&keys)), full);
+    }
+
+    #[test]
     fn retiring_a_version_does_not_rebuild_the_key_history() {
         let dir = work("retire-version");
         let path = dir.join("catalog.json");

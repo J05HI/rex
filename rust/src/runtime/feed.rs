@@ -4219,11 +4219,69 @@ impl Runtime {
     pub(super) fn fold_versions(&mut self, only: Option<&HashSet<String>>, unannounced: &HashSet<String>) -> HashSet<String> {
         // (unwatched, trashed, key): the row someone watched survives, else one not in the trash.
         let mut slots: BTreeMap<String, Vec<(bool, bool, i64, String)>> = BTreeMap::new();
-        for row in self.catalog.hot().lazy() {
+        if only.is_some_and(HashSet::is_empty) {
+            return HashSet::new();
+        }
+        let hot = self.catalog.hot();
+        let mut visit = |row: crate::hotrow::Lazy<'_, '_>| {
             if let (Some(slot), Some(key)) = (version_slot(&row), key_of(&row)) {
                 let watched = ["viewCount", "viewOffset", "lastViewedAt", "userRating"].iter().any(|field| row.get(*field).is_some_and(truthy));
                 slots.entry(slot).or_default().push((!watched, row.get("deletedAt").is_some(), key.parse().unwrap_or(i64::MAX), key));
             }
+        };
+        // A movie shares its guid with every possible sibling. An episode
+        // shares its parent, even when two releases have different guids.
+        // Narrow the candidates first, then apply the exact same slot and
+        // survivor rules as the startup pass. Read each season only once.
+        if let Some(keys) = only {
+            use crate::catalog::By;
+            let mut movies = HashSet::new();
+            let mut seasons = HashSet::new();
+            let mut parentless = false;
+            for key in keys {
+                let Some(row) = self.catalog.by_id.get(key).and_then(|pos| hot.at(*pos)) else { continue };
+                match row.get("type").and_then(Field::as_str) {
+                    Some("movie") => {
+                        if let Some(guid) = row.get("guid").and_then(Field::as_str) {
+                            movies.insert(guid.to_string());
+                        }
+                    }
+                    Some("episode") => {
+                        let parent = row.get("parentRatingKey").map(string_value).unwrap_or_default();
+                        if parent.is_empty() {
+                            parentless = true;
+                        } else {
+                            seasons.insert(parent);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            for guid in movies {
+                for row in hot.lazy_by(By::Guid, &guid) {
+                    if row.get("type").and_then(Field::as_str) == Some("movie") {
+                        visit(row);
+                    }
+                }
+            }
+            if parentless {
+                // Older catalogs can lack the parent lookup altogether.
+                for row in hot.lazy() {
+                    if row.get("type").and_then(Field::as_str) == Some("episode") {
+                        visit(row);
+                    }
+                }
+            } else {
+                for parent in seasons {
+                    for row in hot.lazy_by(By::Parent, &parent) {
+                        if row.get("type").and_then(Field::as_str) == Some("episode") {
+                            visit(row);
+                        }
+                    }
+                }
+            }
+        } else {
+            hot.lazy().for_each(visit);
         }
         let mut folded = HashSet::new();
         let mut gone = Vec::new();
