@@ -2807,18 +2807,17 @@ impl Transcoder {
                 }
             });
         }
-        let errors = Arc::new(Mutex::new(String::new()));
+        let (send, errors) = std::sync::mpsc::channel();
         if let Some(stderr) = stderr {
-            let errors = Arc::clone(&errors);
             thread::spawn(move || {
+                let mut text = String::new();
                 for line in BufReader::new(stderr).lines().map_while(Result::ok) {
-                    if let Ok(mut text) = errors.lock() {
-                        if text.len() < 4000 {
-                            text.push_str(&line);
-                            text.push('\n');
-                        }
+                    if text.len() < 4000 {
+                        text.push_str(&line);
+                        text.push('\n');
                     }
                 }
+                let _ = send.send(text);
             });
         }
         let transcoder = Arc::clone(self);
@@ -2828,7 +2827,7 @@ impl Transcoder {
 
     /// One run's monitor: notes each segment as the next one opens, throttles, and on an
     /// early failure moves the session down the ladder.
-    fn watch(self: Arc<Self>, session: Arc<Session>, run: u64, start: i64, path: Path, errors: Arc<Mutex<String>>) {
+    fn watch(self: Arc<Self>, session: Arc<Session>, run: u64, start: i64, path: Path, errors: std::sync::mpsc::Receiver<String>) {
         let length = session.plan.segment_seconds() as f64;
         let duration = session.plan.duration_ms as f64 / 1000.0;
         let end = if session.plan.live() { f64::INFINITY } else { duration.max(length) };
@@ -2918,12 +2917,25 @@ impl Transcoder {
             // started again at the live edge, numbered on from the segment it was writing.
             let paused = session.state.lock().map(|state| state.paused || state.held).unwrap_or(false);
             let live_stalled = session.plan.live() && !paused && progressed.elapsed() > LIVE_STALL;
+            // A process exit can precede its last stderr read. The live DASH
+            // missing-audio case then tried converting both streams instead of
+            // adding silence. Bound the wait if a wrapper keeps the pipe open.
+            let detail = if exited.is_some_and(|code| code != 0 || session.plan.live()) {
+                let text = errors.recv_timeout(Duration::from_secs(2)).unwrap_or_default();
+                if session.stopped.load(Ordering::SeqCst) || session.run.load(Ordering::SeqCst) != run {
+                    return;
+                }
+                let mut text = text.trim().replace(&session.plan.url, "<source>");
+                if let Some(auth) = &session.plan.auth { text = text.replace(auth, "<redacted>"); }
+                text
+            } else {
+                String::new()
+            };
             // A run that fails before any segment is not the channel going on: that is the
             // ladder's, and a stale copy's (`force_next`).
             if session.plan.live() && ((exited.is_some() && next > start) || (exited.is_none() && live_stalled)) {
                 let why = match exited {
                     Some(code) => {
-                        let detail = errors.lock().map(|text| text.trim().replace(&session.plan.url, "<source>")).unwrap_or_default();
                         format!("FFmpeg exited {code}{}", if detail.is_empty() { String::new() } else { format!(": {detail}") })
                     }
                     None => format!("the source sent nothing for {} s", LIVE_STALL.as_secs()),
@@ -2971,11 +2983,6 @@ impl Transcoder {
                     return;
                 }
                 let produced = next > start;
-                let detail = errors.lock().map(|text| {
-                    let mut text = text.trim().replace(&session.plan.url, "<source>");
-                    if let Some(auth) = &session.plan.auth { text = text.replace(auth, "<redacted>"); }
-                    text
-                }).unwrap_or_default();
                 error!("TRANSCODE {} run {run} on {path:?} exited {code}: {detail}", session.id);
                 if let Ok(mut state) = session.state.lock() {
                     state.exited = Some(code);
