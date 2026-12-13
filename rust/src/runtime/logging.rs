@@ -363,6 +363,45 @@ fn crc32(data: &[u8]) -> u32 {
     !crc
 }
 
+/// A PLAYBACK report has a short correlation tag. The surrounding diagnostics
+/// contain the original client handle, request arguments and FFmpeg's local
+/// paths. Scrub those at export, including logs saved by earlier versions.
+/// Leave the operator's local diagnostics and the report itself intact.
+pub(crate) fn redact_playback_export(mut line: String) -> String {
+    static RULES: std::sync::OnceLock<[(regex::Regex, &'static str); 5]> = std::sync::OnceLock::new();
+    let rules = RULES.get_or_init(|| [
+        // Retain the operation, never its free-form query (which can include signed URLs).
+        (regex::Regex::new(r#"(/(?:video|music)/:/transcode/universal/[^?\s"]*)\?[^\s"]*"#).unwrap(), "${1}?[hidden]"),
+        (regex::Regex::new(r#"(/(?:video|music)/:/transcode/universal/session/|/transcode/sessions/)[^/?\s"]+"#).unwrap(), "${1}[session]"),
+        (regex::Regex::new(r#"(?i)([?&](?:session(?:id)?|x-plex-session-id(?:entifier)?)=|TIMELINE [^\n]*? session=)[^&\s"]+"#).unwrap(), "${1}[session]"),
+        // Keep the hardware capabilities after the executable and working directory.
+        (regex::Regex::new(r"(transcoder: ).+?(, hardware | \(REX_TRANSCODER picks | is not jellyfin-ffmpeg)").unwrap(), "${1}[paths hidden]${2}"),
+        (regex::Regex::new(r"\bTRANSCODE (?:\S+(: )|.+?( (?:run |start |stream\b|stopped\b|idle,|subtitle |cannot |failed )))").unwrap(), "TRANSCODE [session]${1}${2}"),
+    ]);
+    // The verbose command has unquoted file names, including spaces, in filters
+    // and output arguments. Keep only the already-scrubbed input description.
+    if line.contains("TRANSCODE ") {
+        if let Some((prefix, args)) = line.split_once(": -hide_banner ") {
+            static INPUT: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+            let input = INPUT.get_or_init(|| {
+                regex::Regex::new(r"(?:-headers Authorization: <redacted> )?-user_agent rex/[0-9.]+ -i <source>").unwrap()
+            });
+            let mut summary = format!("{prefix}: [FFmpeg arguments hidden]");
+            if let Some(description) = input.find(args) {
+                summary.push(' ');
+                summary.push_str(description.as_str());
+            }
+            line = summary;
+        }
+    }
+    for (pattern, replacement) in rules {
+        if let std::borrow::Cow::Owned(changed) = pattern.replace_all(&line, *replacement) {
+            line = changed;
+        }
+    }
+    line
+}
+
 /// PMS's Download Logs filename (recorded from 1.43.5 on 2026-10-22).
 pub(super) fn archive_disposition() -> String {
     let tm = local(super::now());
@@ -376,13 +415,20 @@ impl super::Runtime {
     /// `log_archive`: Download Logs' zip of this process's own log, the requests it
     /// answered and the ones it could not route.
     pub(super) fn log_archive(&self) -> Vec<u8> {
-        let joined = |lines: &[String]| format!("{}\n", lines.join("\n"));
+        let joined = |lines: &[String]| {
+            let mut text = String::new();
+            if lines.is_empty() { text.push('\n'); }
+            for line in lines {
+                text.push_str(&redact_playback_export(redact_tokens(line)));
+                text.push('\n');
+            }
+            text
+        };
         let requests = &self.requests[self.requests.len().saturating_sub(2000)..];
-        // `log` masked the first already; the other two are kept beside it, not logged.
         zip(&[
             ("Plex Media Server.log", joined(&lines())),
-            ("requests.log", redact_tokens(&joined(requests))),
-            ("unrouted.log", redact_tokens(&joined(&self.unknown))),
+            ("requests.log", joined(requests)),
+            ("unrouted.log", joined(&self.unknown)),
         ])
     }
 }

@@ -23,7 +23,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde_json::{json, Map, Value};
 
-use crate::runtime::logging::redact_tokens;
+use crate::runtime::logging::{redact_playback_export, redact_tokens};
 use crate::runtime::upstream;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -135,7 +135,7 @@ pub fn redact(text: &str) -> String {
                 line = changed;
             }
         }
-        out.push_str(&line);
+        out.push_str(&redact_playback_export(line));
     }
     debug_assert!(MASK.len() == 20);
     out
@@ -423,6 +423,25 @@ mod tests {
             }
         }
         assert!(failed.is_empty(), "{}", failed.join("\n\n"));
+    }
+
+    #[test]
+    fn playback_exports_keep_decisions_and_hide_client_handles() {
+        let start = "PLAYBACK start session=aadcbd536a90 mediaIndex=1 partIndex=0";
+        let requested = "TRANSCODE REQUESTED -- client refused direct play: /library/metadata/1";
+        let example = format!(r#"{start}
+{requested}
+transcoder: C:\Program Files\private908\ffmpeg.exe (C:\Users\private908\segments), hardware none
+TIMELINE 1 state=playing t=12ms session=private908
+GET /music/:/transcode/universal/start.m3u8?session=private908&url=https%3A%2F%2Fcdn.invalid%2Fprivate908
+GET /transcode/sessions/private908
+GET /:/timeline?X-Plex-Session-Identifier=private908&state=playing
+TRANSCODE private908: conversion failed"#);
+        let masked = redact(&example);
+        assert!(masked.contains(start) && masked.contains(requested));
+        assert!(masked.contains("hardware none") && masked.contains("&state=playing"));
+        assert!(!masked.contains("private908") && !masked.contains("cdn.invalid"));
+        assert_eq!(redact(&masked), masked);
     }
 
     #[test]

@@ -92,6 +92,12 @@ def triggers(port):
     if thumb_path:
         request(port, "GET", thumb_path)
     request(port, "GET", "/photo/:/transcode?width=240&height=360&url=" + quote(thumb_path or "/"))
+    # Download Logs includes raw request targets and verbose FFmpeg diagnostics,
+    # even when the PLAYBACK reports themselves contain only a short session tag.
+    prefix = "/video/:/transcode/universal/"
+    request(port, "GET", prefix + "session/private908/base/index.m3u8")
+    request(port, "GET", prefix + "decision?path=%2Flibrary%2Fmetadata%2F1007&session=private908"
+            "&X-Plex-Session-Identifier=private908&url=" + quote("https://example.invalid/video?sig=signed908"))
     # A play queue whose uri carries the token.
     machine = (json.loads(request(port, "GET", "/identity")[1] or b"{}").get("MediaContainer") or {}) \
         .get("machineIdentifier", "")
@@ -150,6 +156,11 @@ def run(verbose):
     for name, text in sorted(files.items()) + [("stderr", console)]:
         leaks = [line for line in text.splitlines() if LEAK in line]
         check("%s: no token in %s" % (label, name), not leaks, leaks[:6])
+    for name, text in sorted(files.items()):
+        check("%s: no transcode handle or signed query in %s" % (label, name),
+              "private908" not in text and "signed908" not in text)
+    check("%s: keeps the transcode route" % label,
+          "/video/:/transcode/universal/decision" in files.get("requests.log", ""))
     log = files.get("Plex Media Server.log", "") + "\n"
     kept = [
         "ARTWORK fetch http://127.0.0.1:9/library/metadata/1007/thumb/1?X-Plex-Token=" + MASK,
