@@ -3263,7 +3263,7 @@ impl Runtime {
                 changed |= *media != before;
             }
         }
-        if reorder {
+        if reorder || (own_part && changed) {
             self.order_versions(key);
         }
         changed
@@ -4370,15 +4370,28 @@ impl Runtime {
         true
     }
 
-    /// A row's versions in `completeness` order, each class as it was; the row's own source
+    /// Complete versions first. Plex reports the first duration even on
+    /// a decision for a longer version, then rejects progress past it. Among
+    /// equally complete episodes put the longest first. Keep movie editions,
+    /// partial files and ties in source order. The row's own source
     /// fields and duration its new first Media's. Answers whether they moved.
     pub(super) fn order_versions(&mut self, key: &str) -> bool {
         let Some(row) = self.catalog.get(key) else { return false };
         let mut media = tagged_media(row);
-        if media.windows(2).all(|pair| completeness(&pair[0]) <= completeness(&pair[1])) {
+        let episode = row.get("type").and_then(Value::as_str) == Some("episode");
+        let rank = |media: &Value| {
+            let class = completeness(media);
+            let duration = if episode && class <= 1 {
+                media.get("duration").and_then(Value::as_u64).unwrap_or(0)
+            } else {
+                0
+            };
+            (class, std::cmp::Reverse(duration))
+        };
+        if media.windows(2).all(|pair| rank(&pair[0]) <= rank(&pair[1])) {
             return false;
         }
-        media.sort_by_key(completeness);
+        media.sort_by_key(rank);
         if let Some(object) = self.catalog.get_mut(key).and_then(Value::as_object_mut) {
             take_release(object, &media[0]);
             if let Some(duration) = media[0].get("duration") {

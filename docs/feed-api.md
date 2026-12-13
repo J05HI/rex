@@ -435,7 +435,10 @@ What the fields do:
   files of the same release stay rows of their own: a collection that numbers several shows'
   episodes alike, a batch's specials on one number -- unless their source numbers them as `part`s of
   the episode, which are one Media of several Parts. The row someone watched survives, else one
-  not in the trash, else the oldest. A row in the trash folds into the one that is there and
+  not in the trash, else the oldest. For equally complete versions of an episode, rex
+  lists the longest first. This also sets the duration clients use for progress reports.
+  Ties, partial episodes and movie versions keep their relative order within each class.
+  A row in the trash folds into the one that is there and
   brings no Media, its files being gone; when it is the one someone watched, it takes the
   other release's files and leaves the trash, as a real PMS's item takes a new file of its
   episode. An unmatched film (`local://`) and a row awaiting a probe never fold. Each id stays

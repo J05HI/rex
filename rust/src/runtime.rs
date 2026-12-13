@@ -1220,6 +1220,15 @@ impl Runtime {
         runtime.settle_scan_key();
         // Releases a source pushed before they were folded into one row. No pass at start reads a
         // row's name: what its source placed, or did not, stays as it is (2026-10-17).
+        // Upgrade existing multi-version episodes without loading every
+        // catalog body into memory at startup.
+        let longer: Vec<_> = runtime.catalog.hot().lazy()
+            .filter(|row| row.hot.longer_episode).filter_map(|row| key_of(&row)).collect();
+        for key in longer {
+            if runtime.order_versions(&key) {
+                runtime.dirty = true;
+            }
+        }
         let folded = runtime.fold_versions(None, &HashSet::new());
         if !folded.is_empty() {
             info!("FEED folded {} row(s) into other releases of their titles", folded.len());
@@ -27347,6 +27356,41 @@ mod migration_tests {
         let _ = fs::remove_dir_all(&path);
         fs::create_dir_all(&path).unwrap();
         path
+    }
+
+    // Redacted episode rows and the client's out-of-range reports, 2026-12-13.
+    fn versions_fixture() -> Value {
+        serde_json::from_str(include_str!("../../tests/fixtures/episode_versions.json")).unwrap()
+    }
+
+    #[test]
+    fn complete_episode_versions_cover_the_played_offsets() {
+        let dir = work("version-duration");
+        let path = dir.join("catalog.json");
+        let mut data = catalog();
+        let fixture = versions_fixture();
+        data["items"] = fixture["items"].clone();
+        for row in data["items"].as_array_mut().unwrap() {
+            row["_source"] = json!("episodes");
+            for (i, media) in row["Media"].as_array_mut().unwrap().iter_mut().enumerate() {
+                media["_source"] = json!("episodes");
+                media["_sid"] = json!(format!("v{i}"));
+            }
+            row["_sid"] = json!("v0");
+        }
+        fs::write(&path, data.to_string()).unwrap();
+        let runtime = Runtime::load(options(&path, &dir.join("rex.db"))).unwrap();
+        for beat in fixture["timeline"].as_array().unwrap() {
+            let key = beat["ratingKey"].as_str().unwrap();
+            let row = runtime.catalog.get(key).unwrap();
+            let duration = row["duration"].as_i64().unwrap();
+            let offset = beat["time"].as_str().unwrap().parse::<i64>().unwrap();
+            assert!(offset > beat["duration"].as_str().unwrap().parse::<i64>().unwrap());
+            assert!(offset <= duration, "position {offset} exceeds advertised {duration}");
+            assert_eq!(row["duration"], row["Media"][0]["duration"]);
+            assert_eq!(row["_sid"], "v2");
+            assert_eq!(row["Media"].as_array().unwrap().len(), 3);
+        }
     }
 
     #[test]

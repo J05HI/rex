@@ -16712,3 +16712,17 @@ and caches the result separately by opacity and colour. On 2bffc344 the dimmed a
 requests shared a single cache entry and the full-brightness result. The test compares
 both colour patches with a tolerance for different JPEG encoders. Transparent inputs were
 not measured.
+
+## Progress on a longer alternate release (2026-12-13)
+
+On an isolated PMS 1.43.6.11212, merging two clips of 12 and 18 seconds with
+the shorter one first kept the item's duration at 12000 ms. A direct-play
+decision for mediaIndex=1 returned 18000 ms on Media and 12000 ms on Metadata.
+A playing report to `/:/timeline` with time=14000 and duration=12000 returned
+HTTP 400.
+
+The 23 reports in `tests/fixtures/episode_versions.json` have the same mismatch
+across three episodes. Each position falls within the longest complete version.
+rex keeps the timeline check and lists the longest first among equally complete
+episode versions. This can change the default release clients play. A client
+that sends the shorter version's own duration still has to stay within it.

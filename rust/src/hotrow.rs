@@ -129,6 +129,8 @@ pub struct HotRow {
     releases_at: u32,
     /// Whether this row has generated analysis records to restore or retire.
     pub has_analysis: bool,
+    /// A previously saved episode may have a longer alternate release.
+    pub longer_episode: bool,
 }
 
 /// A release on a row (`HotRow::releases`): its source, its id there, its Media and the file
@@ -180,7 +182,12 @@ impl HotRow {
         }
         let has_analysis = row.get("Media").and_then(Value::as_array).into_iter().flatten()
             .any(|media| media.get("_analysis").and_then(Value::as_object).is_some_and(|records| !records.is_empty()));
-        Self { position, bytes: bytes.into_boxed_slice(), releases_at, has_analysis }
+        let longer_episode = row.get("type").and_then(Value::as_str) == Some("episode")
+            && row_sid.is_some() && row.get("Media").and_then(Value::as_array).is_some_and(|media| {
+                let duration = |m: &Value| m.get("duration").and_then(Value::as_u64).unwrap_or(0);
+                media.iter().skip(1).any(|m| duration(m) > duration(&media[0]))
+            });
+        Self { position, bytes: bytes.into_boxed_slice(), releases_at, has_analysis, longer_episode }
     }
 
     /// The field as the row holds it. Panics for a field a hot row does not keep.
