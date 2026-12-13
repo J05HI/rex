@@ -335,6 +335,11 @@ impl Runtime {
                 for chapter in chapters { if let Some(o) = chapter.as_object_mut() { o.remove("thumb"); } let Some(index) = chapter["index"].as_u64() else { continue }; if record.and_then(|r| r["chapters"].get(index.to_string())).is_some_and(|a| self.analysis_jobs.known(a)) { chapter["thumb"] = json!(format!("/library/metadata/{key}/chapters/{index}/thumb")); } }
             }
         }
+        // Extensions' sets, after the person's and generated markers; the grants file is
+        // read only for a row that holds a set.
+        if markers && row.get(super::extension_media::FIELD).and_then(Value::as_object).is_some_and(|sets| !sets.is_empty()) {
+            super::extension_media::project(row, projected, &super::extensions::grants());
+        }
     }
 }
 

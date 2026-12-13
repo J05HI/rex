@@ -587,6 +587,7 @@ python3 tests/test_ui_surface.py            # context menu + every server page, 
 python3 tests/test_all.py                   # play queue → decision → byte reads → real decode
 python3 tests/conformance.py                # drives rex with python-plexapi
 python3 tests/test_mediainfo.py             # the mediainfo adapter against a real PMS's analysis; no server
+python3 tests/test_extensions.py            # grants and playback journal
 python3 tests/test_web_direct_subtitles.py # Web direct play, selected track and seek
 python3 tests/test_persist.py               # --state across SIGTERM, SIGKILL and a rebuilt catalog; starts its own
 python3 tests/test_sqlite_store.py          # the state/catalog database: rows written per save, legacy import; starts its own

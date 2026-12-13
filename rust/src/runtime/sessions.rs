@@ -1183,6 +1183,9 @@ impl Runtime {
                 );
             }
             self.timeline_transcode(self.viewer.id, &session_pair.0, &key, &state, &mut fields);
+            if in_catalog && extensions::configured() {
+                extensions::timeline(self, key.clone(), &session_pair.0, state.clone(), offset.map(|_| offset_ms), total);
+            }
             if state == "stopped" {
                 self.decided_sessions.remove(&decision_pair);
             }

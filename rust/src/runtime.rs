@@ -83,6 +83,8 @@ pub(crate) mod upstream;
 mod wire;
 mod feed;
 mod source;
+mod extensions;
+mod extension_media;
 use artwork::owns_artwork;
 /// The products' codec-suffix pass, for main.rs's `stream-titles` test adapter.
 pub use streams::{client_titles, CODEC_TITLE_PRODUCTS};
@@ -9158,10 +9160,10 @@ impl Runtime {
                 self.route_timeline(&query, &request.headers)
             }
             ("GET" | "HEAD" | "PUT" | "POST" | "DELETE" | "OPTIONS", "/:/scrobble") => {
-                self.route_scrobble(&query, true)
+                self.route_scrobble(&query, &request.headers, true)
             }
             ("GET" | "HEAD" | "PUT" | "POST" | "DELETE" | "OPTIONS", "/:/unscrobble") => {
-                self.route_scrobble(&query, false)
+                self.route_scrobble(&query, &request.headers, false)
             }
             ("GET" | "HEAD" | "PUT" | "POST" | "DELETE" | "OPTIONS", "/:/rate") => {
                 self.route_rate(&query)
@@ -11363,7 +11365,7 @@ impl Runtime {
     /// its season's and show's own counter, and unscrobbling a season or show
     /// removes its own.  Cycle 21: a COLLECTION's scrobble is a 200 that changes
     /// nothing, its unscrobble clears; a playlist counts both halves.
-    fn route_scrobble(&mut self, query: &HashMap<String, String>, watched: bool) -> Response {
+    fn route_scrobble(&mut self, query: &HashMap<String, String>, headers: &HashMap<String,String>, watched: bool) -> Response {
         let key = match self.keyed_row(query, None, false, false, false, false) {
             Ok(Some(key)) => key,
             Ok(None) => return Response::error(404, "rex: no such item"),
@@ -11377,6 +11379,11 @@ impl Runtime {
             _ => 1,
         };
         self.scrobble_key(&key, watched, Some(1));
+        if extensions::configured() {
+            let session = sessions::plex_value(query, headers, "X-Plex-Session-Identifier")
+                .or_else(|| sessions::plex_value(query, headers, "X-Plex-Client-Identifier")).unwrap_or_default();
+            extensions::marked(self, key.clone(), &session, watched);
+        }
         info!(
             "{} {key} -> {changed} leaf row(s)",
             if watched { "SCROBBLE" } else { "UNSCROBBLE" }
@@ -13816,7 +13823,8 @@ impl Runtime {
                     }
                     mediainfo::project_chapters(row, &mut value, query.get("includeChapters")
                         .is_some_and(|value| is_true_option(value)));
-                    if row.get("Media").and_then(Value::as_array).is_some_and(|media| media.iter().any(|media| media.get("_analysis").is_some())) {
+                    if row.get("Media").and_then(Value::as_array).is_some_and(|media| media.iter().any(|media| media.get("_analysis").is_some()))
+                        || row.get(extension_media::FIELD).is_some() {
                         self.project_analysis(row, &mut value, query.get("includeMarkers")
                             .is_some_and(|value| is_true_option(value)));
                     }
@@ -24614,6 +24622,34 @@ fn handle_connection<S: Read + Write + PollRead>(
         // take the normal PMS route/authentication path, including its wire envelope.
         let source_peer = CONNECTION.with(std::cell::Cell::get)
             .is_none_or(|(peer, _)| feed::source_peer(peer));
+        // The extension API (`extensions.rs`): private peers only and its own bearer grants, never
+        // the owner's token or the feed's; anyone else takes the ordinary PMS path below.
+        if source_peer && request_path.starts_with("/rex/extensions/") {
+            let keep = request.version == "HTTP/1.1"
+                && request
+                    .headers
+                    .get("connection")
+                    .is_none_or(|value| !value.eq_ignore_ascii_case("close"))
+                && !close_after_body;
+            let response = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                extensions::handle(&runtime, &request, &request_path)
+            }))
+            .unwrap_or_else(|_| {
+                error!("extension handler failed for {} {}", request.method, request_path);
+                Response::json(500, json!({"error": "internal error"}))
+            });
+            info!("EXTENSIONS {} {} -> {}", request.method, request_path, response.status);
+            if request.method == "HEAD" {
+                wire::write_enveloped_head(&mut stream, &response, &wire::Wire::bare(), keep, Some(response.body.len() as u64))?;
+            } else {
+                write_response(&mut stream, &response, keep)?;
+            }
+            served_any = true;
+            if !keep {
+                return Ok(());
+            }
+            continue;
+        }
         if source_peer && (request_path.starts_with("/rex/feed/") || request_path == "/rex/sources" || request_path.starts_with("/rex/sources/")) {
             let keep = request.version == "HTTP/1.1"
                 && request
