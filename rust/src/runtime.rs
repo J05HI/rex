@@ -307,11 +307,14 @@ impl<T> std::ops::DerefMut for Versioned<T> {
 /// six-digit keys held 1,953,042 bytes as `String`s (24 bytes a slot of a set grown to 65,536,
 /// and 6 on the heap) and hold 589,832 as numbers (2026-11-02,
 /// `a_start_keeps_the_deleted_keys_small`). A key no number prints back as ("0123", "+1", a
-/// catalog's own) is kept as it is. Saved in the sets' order, which a `HashSet`'s always was.
+/// catalog's own) is kept as it is. A full save uses set order. Later additions append in arrival order.
 #[derive(Debug, Default)]
 struct Keys {
     numbers: HashSet<u64>,
     others: HashSet<Box<str>>,
+    // Only track additions between snapshots. A restored set or a set
+    // with removals needs a new baseline before it can append.
+    appended: Option<Vec<String>>,
 }
 
 impl Keys {
@@ -322,17 +325,27 @@ impl Keys {
     }
 
     fn insert(&mut self, key: &str) -> bool {
-        match Self::number(key) {
+        let added = match Self::number(key) {
             Some(number) => self.numbers.insert(number),
             None => self.others.insert(key.into()),
+        };
+        if added {
+            if let Some(keys) = &mut self.appended {
+                keys.push(key.to_string());
+            }
         }
+        added
     }
 
     fn remove(&mut self, key: &str) -> bool {
-        match Self::number(key) {
+        let removed = match Self::number(key) {
             Some(number) => self.numbers.remove(&number),
             None => self.others.remove(key),
+        };
+        if removed {
+            self.appended = None;
         }
+        removed
     }
 
     fn contains(&self, key: &str) -> bool {
@@ -811,6 +824,7 @@ pub struct Runtime {
     next_playlist_item: i64,
     /// Keys a merge or a delete freed: a split never reuses one (measured).
     retired_keys: Versioned<Vec<i64>>,
+    retired_saved: usize,
     /// The lowest library key a new library may take: a real PMS never reuses a library's
     /// id, and the share grants and section prefs keyed by a deleted one stayed on its key.
     section_next: i64,
@@ -1136,6 +1150,7 @@ impl Runtime {
             next_playlist: playlists::PLAYLIST_BASE + 1,
             next_playlist_item: 0,
             retired_keys: Versioned::default(),
+            retired_saved: 0,
             section_next: 0,
             next_scan_key: 0,
             collection_guids: HashMap::new(),
@@ -1295,7 +1310,7 @@ impl Runtime {
                 let source = StateSource::Database(path.clone());
                 self.restore_state(state, &source, streamed)?;
                 self.spelling_saved = self.spelling_serial;
-                self.versions_saved = self.versions().into_iter().collect();
+                self.remember_versions();
                 return Ok(());
             }
             store::Saved::Legacy(bytes) => (bytes, StateSource::Legacy(origin.clone())),
@@ -1344,7 +1359,7 @@ impl Runtime {
             .and_then(|document| migrate_legacy_state(&path, &origin, document, |_| Ok(())))?;
         self.store_cache = cache;
         self.spelling_saved = self.spelling_serial;
-        self.versions_saved = self.versions().into_iter().collect();
+        self.remember_versions();
         info!("state file {} imported into {}", origin.display(), path.display());
         Ok(())
     }
@@ -2083,6 +2098,36 @@ impl Runtime {
         }
     }
 
+    fn remember_versions(&mut self) {
+        self.deleted.value.appended = Some(Vec::new());
+        self.retired_saved = self.retired_keys.len();
+        self.versions_saved = self.versions().into_iter().collect();
+    }
+
+    // One release folded into another adds one key to each of two histories
+    // of over 76,000 keys. Keep the existing on-disk order and append only
+    // the new keys. Restoring a deleted row needs the full set diff. Retired keys are
+    // append-only. Nothing gets written until the entire snapshot is queued.
+    fn append_history(&mut self) -> store::Delta {
+        let mut changes = store::Delta::default();
+        if let Some(tail) = self.deleted.appended.as_ref().filter(|_| self.saving("deleted")) {
+            let previous = self.deleted.numbers.len() + self.deleted.others.len() - tail.len();
+            if let Some(delta) = self.store_cache.append_array("deleted", previous, tail.iter().cloned().map(Value::String)) {
+                changes.extend(delta);
+                self.versions_saved.insert("deleted", self.deleted.version());
+            }
+        }
+        if self.saving("retiredKeys") {
+            if let Some(tail) = self.retired_keys.get(self.retired_saved..) {
+                if let Some(delta) = self.store_cache.append_array("retiredKeys", self.retired_saved, tail.iter().copied().map(Value::from)) {
+                    changes.extend(delta);
+                    self.versions_saved.insert("retiredKeys", self.retired_keys.version());
+                }
+            }
+        }
+        changes
+    }
+
     /// The state as the file will hold it, taken under the runtime lock; writing it is
     /// `write_snapshot`'s, which needs no lock but the file's own.
     fn snapshot_state(&mut self) -> Result<Option<StateSnapshot>, String> {
@@ -2098,13 +2143,14 @@ impl Runtime {
             return Ok(None);
         };
         self.restamp_artwork();
+        let history = self.append_history();
         let mut state = self.state_document(false);
         self.dirty = false;
         // The vocabulary only when it was replaced since the last snapshot.
         let mut separate = vec!["items", "feedHeld", "accountViews", "uploads"];
         // A `Versioned` field the database holds as it is now is left out (`state_document`).
         separate.extend(self.versions().into_iter().filter(|(name, _)| !self.saving(name)).map(|(name, _)| name));
-        self.versions_saved = self.versions().into_iter().collect();
+        self.remember_versions();
         if self.spelling_serial == self.spelling_saved {
             separate.push("spelling");
         } else if let Some(object) = state.as_object_mut() {
@@ -2118,6 +2164,7 @@ impl Runtime {
             Some(document) => self.store_cache.diff(document, &separate),
             None => return Err("state is not a document".to_string()),
         };
+        delta.extend(history);
         let held_changes = std::mem::take(&mut self.feed_held_changed);
         let held = &self.feed_held;
         delta.extend(self.store_cache.diff_members(
@@ -27300,6 +27347,46 @@ mod migration_tests {
         let _ = fs::remove_dir_all(&path);
         fs::create_dir_all(&path).unwrap();
         path
+    }
+
+    #[test]
+    fn retiring_a_version_does_not_rebuild_the_key_history() {
+        let dir = work("retire-version");
+        let path = dir.join("catalog.json");
+        let db = dir.join("rex.db");
+        fs::write(&path, catalog().to_string()).unwrap();
+        let mut runtime = Runtime::load(options(&path, &db)).unwrap();
+        for n in 100000..110000 {
+            runtime.deleted.insert(&n.to_string());
+            runtime.retired_keys.push(n);
+        }
+        runtime.save_state().unwrap();
+        runtime.deleted.insert("110000");
+        runtime.retired_keys.push(110000);
+        let before = crate::test_alloc::held();
+        crate::test_alloc::reset_peak();
+        let start = std::time::Instant::now();
+        let snapshot = runtime.snapshot_state().unwrap().unwrap();
+        let bytes = crate::test_alloc::peak() - before;
+        eprintln!("one deletion: {:?}, {bytes} bytes", start.elapsed());
+        write_snapshot(&snapshot).unwrap();
+        assert!(bytes < 300_000, "{bytes} bytes for one new key");
+        runtime.deleted.remove("100001");
+        runtime.retired_keys.push(110000);
+        runtime.save_state().unwrap();
+        drop(runtime);
+        let mut restored = Runtime::load(options(&path, &db)).unwrap();
+        assert!(!restored.deleted.contains("100001"));
+        assert!(restored.deleted.contains("110000"));
+        assert_eq!(&restored.retired_keys[9999..], &[109999, 110000, 110000]);
+        restored.deleted.insert("0123");
+        restored.retired_keys.push(110001);
+        restored.save_state().unwrap();
+        drop(restored);
+        let again = Runtime::load(options(&path, &db)).unwrap();
+        assert!(again.deleted.contains("0123"));
+        assert_eq!(again.retired_keys.len(), 10003);
+        assert_eq!(again.retired_keys.last(), Some(&110001));
     }
 
     #[test]

@@ -523,6 +523,8 @@ struct Collection {
     /// Every save re-keyed and compared each element of every field -- 22,432 `deleted` and
     /// 22,380 `retiredKeys` on the production server (2026-10-16) -- for each progress beat.
     whole: u64,
+    /// Reused only by append_array. A full diff can change the last position.
+    append_pos: Option<f64>,
     /// `rows` is still only in the file, as a start leaves every field but `items` (`read_rows`).
     unread: bool,
 }
@@ -732,6 +734,39 @@ impl Cache {
     /// Whether the database holds the state field `field`.
     pub fn holds(&self, field: &str) -> bool {
         self.docs.contains_key(field)
+    }
+
+    /// Extend a known array without re-encoding its previous members.
+    /// Use the same hash and occurrence keys as the full diff, including
+    /// repeated retired ids. A cold or replaced cache takes the full path.
+    pub fn append_array(&mut self, field: &str, previous: usize, tail: impl Iterator<Item = Value>) -> Option<Delta> {
+        if self.docs.get(field)?.0 != Kind::Array {
+            return None;
+        }
+        let collection = self.collections.get_mut(field)?;
+        if collection.unread || collection.rows.len() != previous {
+            return None;
+        }
+        let mut delta = Delta::default();
+        let mut next = collection.append_pos.unwrap_or_else(|| collection.next_pos());
+        for value in tail {
+            let body = value.to_string();
+            let hash = hash_text(&body);
+            let mut occurrence = 0;
+            let key = loop {
+                let key = format!("{hash:016x}.{occurrence}");
+                if !collection.rows.contains_key(key.as_str()) {
+                    break key;
+                }
+                occurrence += 1;
+            };
+            collection.rows.insert(key.as_str().into(), (next, hash));
+            delta.ops.push(Op::Put { coll: format!("{STATE}{field}"), key, pos: next, body });
+            next += 1.0;
+        }
+        collection.whole = 0;
+        collection.append_pos = Some(next);
+        Some(delta)
     }
 
     /// An object field kept by its members' keys, so a save serialises only the members
@@ -977,6 +1012,7 @@ fn diff_collection(
     if !ordered {
         positions = (0..entries.len()).map(|index| index as f64).collect();
     }
+    collection.append_pos = Some(positions.last().map_or(0.0, |pos| pos + 1.0));
     let mut rows = HashMap::with_capacity(entries.len());
     for ((key, body), pos) in entries.into_iter().zip(positions) {
         let hash = hash_text(&body);
