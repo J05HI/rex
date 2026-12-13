@@ -1,5 +1,5 @@
 {
- "about": "rex support (rust/src/support.rs) redacts every log it sends again, with today's rules, because a rex.log written by an older build keeps what that build did not mask. The 'real' cases are lines from real rex logs (the zen e2e rig 2026-10-13, the Pixel 6 rig 2026-11-04) with each secret swapped for a fake of the same shape (FAKE...); the 'synthetic' ones are secret shapes rex's log has not been seen to carry but a support bundle must still hide. Each case's secrets must be gone and each kept string still there. 'blocks' are multi-line texts redacted as a whole file. Playback cases recorded on zen with the 2026.12.13.0110 nightly and the Plex Web 4.160.0 request replay. The temporary root and client handle are placeholders.",
+ "about": "rex support (rust/src/support.rs) redacts every log it sends again, with today's rules, because a rex.log written by an older build keeps what that build did not mask. The 'real' cases are lines from real rex logs (the zen e2e rig 2026-10-13, the Pixel 6 rig 2026-11-04) with each secret swapped for a fake of the same shape (FAKE...); the 'synthetic' ones are secret shapes rex's log has not been seen to carry but a support bundle must still hide. Each case's secrets must be gone and each kept string still there. 'blocks' are multi-line texts redacted as a whole file. Playback cases recorded on zen with the 2026.12.13.0110 nightly and the Plex Web 4.160.0 request replay. The error cases used a delayed or missing executable and a file in place of the segment directory. The temporary root and client handle are placeholders.",
  "real": [
   {
    "line": "20:20:19 DEBUG   \"POST /myplex/claim?token=claim-FAKEclaim01xxxxxxxxx&X-Plex-Product=Plex%20Web&X-Plex-Version=4.147.1&X-Plex-Client-Identifier=ekrqbntk5b7cfea1fiv45zw3&X-Plex-Platform=Chrome&X-Plex-Platform-Version=154.0&X-Plex-Features=external-media%2Cindirect-media%2Chub-style-list&X-Plex-Model=bundled&X-Plex-Device=OSX&X-Plex-Device-Name=Chrome&X-Plex-Device-Screen-Resolution=1920x963%2C1920x1080&X-Plex-Language=en&X-Plex-Session-Id=dfa194d3-7049-4eb3-85b1-5ce46c71e2d7 HTTP/1.1\" 500 -",
@@ -128,6 +128,57 @@
    "kept": [
     "PLAYBACK start session=",
     "mediaIndex=0 partIndex=0"
+   ]
+  },
+  {
+   "line": "06:16:41 INFO    TRANSCODE FAKEclient908 seek to segment 5 (run from 0, produced to -1)",
+   "secrets": [
+    "FAKEclient908"
+   ],
+   "kept": [
+    "seek to segment 5"
+   ]
+  },
+  {
+   "line": "06:17:29 WARNING TRANSCODE FAKEclient908 segment 5 waited 45 s and failed: run 2 has not made it",
+   "secrets": [
+    "FAKEclient908"
+   ],
+   "kept": [
+    "segment 5 waited 45 s and failed"
+   ]
+  },
+  {
+   "line": "06:17:29 ERROR   TRANSCODE FAKEclient908 cannot start /tmp/FAKEtest-directory/rig908/space 908 ffmpeg: No such file or directory (os error 2)",
+   "secrets": [
+    "FAKEclient908",
+    "FAKEtest-directory",
+    "space 908 ffmpeg"
+   ],
+   "kept": [
+    "cannot start ",
+    "No such file or directory"
+   ]
+  },
+  {
+   "line": "06:18:07 ERROR   TRANSCODE FAKEclient908: cannot create /tmp/FAKEtest-directory/rig908/segments-22920/FAKEclient908.0: Not a directory (os error 20)",
+   "secrets": [
+    "FAKEtest-directory",
+    "FAKEclient908"
+   ],
+   "kept": [
+    "cannot create ",
+    "Not a directory"
+   ]
+  },
+  {
+   "line": "06:18:08 ERROR   transcoder off: cannot create /tmp/FAKEtest-directory/rig908/segments-22920.blocked: File exists (os error 17)",
+   "secrets": [
+    "FAKEtest-directory"
+   ],
+   "kept": [
+    "cannot create ",
+    "File exists"
    ]
   }
  ],

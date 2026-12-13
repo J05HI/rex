@@ -368,7 +368,7 @@ fn crc32(data: &[u8]) -> u32 {
 /// paths. Scrub those at export, including logs saved by earlier versions.
 /// Leave the operator's local diagnostics and the report itself intact.
 pub(crate) fn redact_playback_export(mut line: String) -> String {
-    static RULES: std::sync::OnceLock<[(regex::Regex, &'static str); 5]> = std::sync::OnceLock::new();
+    static RULES: std::sync::OnceLock<[(regex::Regex, &'static str); 6]> = std::sync::OnceLock::new();
     let rules = RULES.get_or_init(|| [
         // Retain the operation, never its free-form query (which can include signed URLs).
         (regex::Regex::new(r#"(/(?:video|music)/:/transcode/universal/[^?\s"]*)\?[^\s"]*"#).unwrap(), "${1}?[hidden]"),
@@ -376,7 +376,9 @@ pub(crate) fn redact_playback_export(mut line: String) -> String {
         (regex::Regex::new(r#"(?i)([?&](?:session(?:id)?|x-plex-session-id(?:entifier)?)=|TIMELINE [^\n]*? session=)[^&\s"]+"#).unwrap(), "${1}[session]"),
         // Keep the hardware capabilities after the executable and working directory.
         (regex::Regex::new(r"(transcoder: ).+?(, hardware | \(REX_TRANSCODER picks | is not jellyfin-ffmpeg)").unwrap(), "${1}[paths hidden]${2}"),
-        (regex::Regex::new(r"\bTRANSCODE (?:\S+(: )|.+?( (?:run |start |stream\b|stopped\b|idle,|subtitle |cannot |failed )))").unwrap(), "TRANSCODE [session]${1}${2}"),
+        (regex::Regex::new(r"\bTRANSCODE (?:\S+(: )|.+?( (?:run |start |stream\b|stopped\b|idle,|subtitle |seek to segment |segment |cannot |failed )))").unwrap(), "TRANSCODE [session]${1}${2}"),
+        // The last separator follows the executable or per-session directory, even on Windows.
+        (regex::Regex::new(r"(TRANSCODE \[session\]:? cannot (?:start|create) |transcoder off: cannot create ).+: ").unwrap(), "${1}[path hidden]: "),
     ]);
     // The verbose command has unquoted file names, including spaces, in filters
     // and output arguments. Keep only the already-scrubbed input description.
