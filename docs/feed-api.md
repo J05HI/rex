@@ -820,3 +820,7 @@ delete is the reference's 403 and the source is not asked. Without this a delete
 back with the source's next snapshot.
 
 A library refresh (`/library/sections/{id}/refresh`) succeeds and changes nothing: rex has no folder to scan.
+
+## Optional playback annotations
+
+After a movie or episode has been added, the owner can [attach timed observations](timed-segments.md) to one Part and audio track. The feed format stays the same.

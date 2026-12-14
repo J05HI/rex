@@ -30,6 +30,7 @@ use crate::hotrow::{AnyRow, Field, Lazy, Row};
 
 mod accounts;
 mod analysis;
+mod timed;
 mod artwork;
 mod blur;
 mod ultrablur;
@@ -14483,6 +14484,9 @@ impl Runtime {
             .split('/')
             .filter(|segment| !segment.is_empty())
             .collect::<Vec<_>>();
+        if let ["rex", "segments", key, part, audio] = segments.as_slice() {
+            return self.timed_segments(request, key, part, audio);
+        }
         if path == "/rex/analysis" {
             if !self.viewer.is_owner() { return Response::error(403, "rex: the owner's route"); }
             if matches!(request.method.as_str(), "GET" | "HEAD") {
