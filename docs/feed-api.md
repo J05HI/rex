@@ -276,6 +276,14 @@ What rex holds for the source: the shown items with their ratingKeys
 (`{"id", "ratingKey", "file", "deleted"}`), and the held ones (`{"id", "path", "name",
 "size", "since"}`). For operators and tests; read-only.
 
+### `GET /rex/feed/{source}/library` -- what the library holds
+
+The films and shows of every library, as the extension API's
+[library read](extension-api.md#library-library) answers them (`?section=<id>&after=<ratingKey>`
+pages one library; without `section`, the libraries). For a source that builds on the library
+rather than its own files, such as one that schedules [channels from the
+library](#channels-from-the-library). Read-only, under this API's own gate.
+
 ### `GET /rex/feed/{source}/matches` -- what people matched
 
 ```json
@@ -804,6 +812,54 @@ Each programme:
 - A `channel` on anything but a live channel, a `number` with other characters, or a programme
   with a bad time, no `title`, or `type: episode` without its numbers is rejected with the item,
   its reason naming the field (`channel.guide[3]: end must be after start`).
+
+### Channels from the library
+
+A channel can also play the library instead of a stream of its own: each programme of its guide
+names the rows it plays, and rex makes the channel's live stream from them, one after another,
+from the point the clock is at. The source decides what airs when, as it would for any guide;
+rex only plays it. The item is a channel like the one above, with a `.m3u8` `path` and no
+`media_info`: there is nothing at the source to read or probe.
+
+```json
+{"id": "channels/5", "path": "channels/5.m3u8", "display": {"title": "Cartoons"},
+ "channel": {"number": "5", "title": "Cartoons", "guide": [
+   {"start": 1797368400, "end": 1797370200, "title": "Sintel", "type": "movie", "item": "100231"},
+   {"start": 1797370200, "end": 1797372000, "title": "The Train Job", "type": "episode", "show": "Firefly",
+    "season": 1, "episode": 2,
+    "play": [{"item": "100412"}, {"item": "100907"}, {"item": "100911", "duration": 30}]}
+ ]}}
+```
+
+| Field | Meaning |
+|---|---|
+| `item` | The ratingKey of the film, episode or extra the programme plays, from its start |
+| `play` | Instead of `item`: up to 200 rows played one after another in the programme's slot, each `{"item", "offset"?, "duration"?}` (seconds: where in the row to start, how much of it to play). The programme first, then anything that fills its slot: trailers, adverts, bumpers |
+
+- **Every programme names what it plays**, or none does: a guide mixing the two is rejected.
+- **What plays is what the clock says.** A tune starts the programme on air at the moment it is
+  on, and the stream goes on to the next at its time, as broadcast television does. A row that
+  ends before its slot does is followed by black and silence until the next programme; one that
+  runs past its slot is cut at its end. Each change is on a 2-second boundary, so up to 2 seconds
+  of a programme's start or end can be lost to it: a source that puts filler between programmes
+  loses filler, not programme.
+- **One picture and one sound for every programme.** Whatever each file is, rex converts it to
+  1280x720 H.264 at 29.97 frames a second with stereo AAC, letterboxed or pillarboxed to keep its
+  shape, so a player never sees the stream change. That needs an FFmpeg (`REX_TRANSCODER`, or one
+  rex finds): without one such a channel is not offered in Live TV at all. Hardware encoding is
+  used where the transcoder has it; files are decoded on the CPU.
+- **A row rex cannot play is black and silence** for its time: one deleted, not a film, episode
+  or extra, with no video, at a source not registered, or in a library or past a filter of a
+  share that the account watching may not see. The guide still names it.
+- **The guide shows each programme as the source wrote it**: its `title`, `type` and the rest
+  above, not the row's. A shared user who may watch Live TV sees every channel's guide, as on a
+  real PMS, but only the programmes their share includes play.
+- A tune plays what the guide held when it was tuned, up to 48 hours ahead: push the guide again
+  as the schedule moves (`ratingKey`s are read when a session starts, so a row deleted later is
+  black from the next tune).
+- ratingKeys come from rex: `GET /rex/feed/{source}/items` for a source's own items, or
+  [`GET /rex/feed/{source}/library`](#get-rexfeedsourcelibrary----what-the-library-holds) for the
+  whole library.
 
 ## What rex sends back: a delete
 

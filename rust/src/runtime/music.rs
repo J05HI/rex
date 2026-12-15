@@ -1464,6 +1464,7 @@ impl Runtime {
             tone_mapping: None,
             boost_dialog: false,
             normalize_loudness: false,
+            playout: None,
         })
     }
 

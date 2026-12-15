@@ -39,6 +39,11 @@ const SESSION_IDLE: i64 = 6 * 3600;
 /// The guide's clock: the wall clock, or `REX_LIVETV_NOW` (epoch seconds), which only the suites
 /// set, to answer a reference's recorded requests at the moment they were recorded.
 fn now() -> i64 {
+    clock()
+}
+
+/// `now`, for the playout (`playout.rs`), which keeps the guide's clock.
+pub(super) fn clock() -> i64 {
     std::env::var("REX_LIVETV_NOW").ok().and_then(|value| value.trim().parse().ok()).unwrap_or_else(super::now)
 }
 
@@ -314,11 +319,92 @@ pub(super) fn channel_field(value: &Value) -> Result<Value, String> {
         if entry.get("previously_shown").and_then(Value::as_bool) == Some(true) {
             programme.insert("previously_shown".to_string(), json!(true));
         }
+        if let Some(play) = play_field(entry).map_err(|reason| named(&reason))? {
+            programme.insert("play".to_string(), play);
+        }
         guide.push(Value::Object(programme));
+    }
+    // A channel plays either its own live stream or the library items its guide names, never
+    // both: an airing with nothing to play on a scheduled channel would be a hole in its picture.
+    let scheduled = guide.iter().filter(|programme| programme.get("play").is_some()).count();
+    if scheduled > 0 && scheduled < guide.len() {
+        return Err("channel.guide: every programme names what it plays (item or play), or none does".to_string());
     }
     guide.sort_by_key(|programme| programme.get("start").and_then(Value::as_i64));
     kept.insert("guide".to_string(), Value::Array(guide));
     Ok(Value::Object(kept))
+}
+
+/// What a scheduled channel's programme plays (`docs/feed-api.md`, "Channels from the library"):
+/// `item`, one library row's key, or `play`, rows played one after another in the programme's
+/// slot (the programme, then filler), each `{item, offset?, duration?}` in seconds. `None` for a
+/// programme of a channel's own live stream.
+fn play_field(entry: &Map<String, Value>) -> Result<Option<Value>, String> {
+    let key = |value: &Value| match value {
+        Value::String(key) => Some(key.trim().to_string()).filter(|key| !key.is_empty() && key.bytes().all(|byte| byte.is_ascii_digit())),
+        Value::Number(key) => key.as_u64().map(|key| key.to_string()),
+        _ => None,
+    };
+    let seconds = |value: Option<&Value>, name: &str| -> Result<Option<f64>, String> {
+        match value {
+            None | Some(Value::Null) => Ok(None),
+            Some(value) => value.as_f64().filter(|seconds| seconds.is_finite() && *seconds >= 0.0).map(Some).ok_or(format!("{name} must be seconds, 0 or more")),
+        }
+    };
+    let entries = match (entry.get("item"), entry.get("play")) {
+        (None | Some(Value::Null), None | Some(Value::Null)) => return Ok(None),
+        (Some(_), Some(play)) if !play.is_null() => return Err("item and play: one or the other".to_string()),
+        (Some(item), _) => vec![json!({"item": item})],
+        (_, Some(Value::Array(play))) if !play.is_empty() && play.len() <= 200 => play.clone(),
+        (_, Some(_)) => return Err("play must be a list of 1 to 200 items".to_string()),
+    };
+    let mut kept = Vec::new();
+    for (at, part) in entries.iter().enumerate() {
+        let Some(part) = part.as_object() else {
+            return Err(format!("play[{at}] must be an object"));
+        };
+        let item = part.get("item").and_then(key).ok_or(format!("play[{at}].item must be a library item's ratingKey"))?;
+        let mut out = Map::new();
+        out.insert("item".to_string(), json!(item));
+        if let Some(offset) = seconds(part.get("offset"), &format!("play[{at}].offset"))? {
+            out.insert("offset".to_string(), json!(offset));
+        }
+        if let Some(duration) = seconds(part.get("duration"), &format!("play[{at}].duration"))?.filter(|seconds| *seconds > 0.0) {
+            out.insert("duration".to_string(), json!(duration));
+        }
+        kept.push(Value::Object(out));
+    }
+    Ok(Some(Value::Array(kept)))
+}
+
+/// Whether a kept `channel` is played from the library its guide names (`play_field`).
+pub(super) fn scheduled(channel: &Value) -> bool {
+    channel.get("guide").and_then(Value::as_array).is_some_and(|guide| guide.first().is_some_and(|programme| programme.get("play").is_some()))
+}
+
+/// Whether a pushed item's `channel` names library items, before it is checked.
+pub(super) fn pushes_schedule(value: &Value) -> bool {
+    value.pointer("/channel/guide").and_then(Value::as_array).is_some_and(|guide| {
+        guide.iter().any(|programme| programme.get("item").is_some_and(|item| !item.is_null()) || programme.get("play").is_some_and(|play| !play.is_null()))
+    })
+}
+
+/// What a scheduled channel's conversion makes, as an ffprobe of it: the probe its row is filled
+/// from, so its Media, the tune's capture media and every client's decision describe the one
+/// picture and sound every programme is converted to (`runtime/playout.rs`), whatever it reads.
+pub(super) fn scheduled_probe() -> Value {
+    json!({
+        "format": {"format_name": "hls", "bit_rate": "4192000", "nb_streams": 2},
+        "streams": [
+            {"index": 0, "codec_type": "video", "codec_name": "h264", "profile": "High", "level": 40,
+             "width": super::playout::WIDTH, "height": super::playout::HEIGHT, "coded_width": super::playout::WIDTH, "coded_height": super::playout::HEIGHT,
+             "pix_fmt": "yuv420p", "field_order": "progressive", "r_frame_rate": super::playout::FRAME_RATE, "avg_frame_rate": super::playout::FRAME_RATE,
+             "sample_aspect_ratio": "1:1", "display_aspect_ratio": "16:9", "bit_rate": "4000000", "refs": 1,
+             "color_range": "tv", "color_space": "bt709", "color_transfer": "bt709", "color_primaries": "bt709"},
+            {"index": 1, "codec_type": "audio", "codec_name": "aac", "profile": "LC", "sample_rate": "48000", "channels": 2,
+             "channel_layout": "stereo", "bit_rate": "192000"}
+        ]
+    })
 }
 
 /// A setting row as PMS lists one.
@@ -730,6 +816,9 @@ impl Runtime {
             .into_iter()
             .filter(|row| row.get("deletedAt").is_none())
             .filter_map(|row| Some((row.get("_channel")?.clone(), row.clone())))
+            // A channel played from the library is only ever a conversion: with no FFmpeg it
+            // could not be watched, so it is not offered.
+            .filter(|(channel, _)| self.transcoder.is_some() || !scheduled(channel))
             .collect::<Vec<_>>();
         if rows.is_empty() {
             return None;
@@ -847,7 +936,9 @@ impl Runtime {
 
     /// Whether a source has pushed a channel: `allowTuners`, as a PMS with a DVR answers it.
     pub(super) fn has_livetv(&self) -> bool {
-        self.catalog.rows_by(By::Channel, "").iter().any(|row| row.get("deletedAt").is_none())
+        self.catalog.rows_by(By::Channel, "").iter().any(|row| {
+            row.get("deletedAt").is_none() && (self.transcoder.is_some() || !Value::get(row, "_channel").is_some_and(scheduled))
+        })
     }
 
     /// The tuned session a `/livetv/sessions/<uuid>` path names, with its uuid.

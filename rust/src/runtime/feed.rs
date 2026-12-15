@@ -298,7 +298,22 @@ fn probed_size(value: &Value) -> Option<u64> {
 
 impl Item {
     fn parse(source: &Source, value: &Value) -> Result<Self, (String, String)> {
-        let text = |key: &str| value.get(key).and_then(Value::as_str).map(str::trim).filter(|v| !v.is_empty()).map(str::to_string);
+        // A channel played from the library has no bytes of its own to probe: what clients are
+        // told it is, is what rex converts every programme to (`livetv::scheduled_probe`). A
+        // source's own `media_info` is replaced, since it cannot describe that.
+        let owned;
+        let value = if super::livetv::pushes_schedule(value) && value.get("path").and_then(Value::as_str).is_some_and(|path| path.to_ascii_lowercase().ends_with(".m3u8")) {
+            let mut copy = value.clone();
+            copy["media_info"] = super::livetv::scheduled_probe();
+            if let Some(object) = copy.as_object_mut() {
+                object.shift_remove("probe");
+            }
+            owned = copy;
+            &owned
+        } else {
+            value
+        };
+        let text =|key: &str| value.get(key).and_then(Value::as_str).map(str::trim).filter(|v| !v.is_empty()).map(str::to_string);
         let id = text("id").ok_or_else(|| (String::new(), "no id".to_string()))?;
         let refuse = |reason: &str| (id.clone(), reason.to_string());
         let path = text("path").map(|path| path.trim_matches('/').to_string()).filter(|path| !path.is_empty()).ok_or_else(|| refuse("no path"))?;
@@ -686,6 +701,8 @@ pub(super) fn handle(shared: &SharedRuntime, request: &Request, path: &str) -> R
         }
         ("GET" | "HEAD", "held") => answer(200, lock(shared).feed_held_listing(&source)),
         ("GET" | "HEAD", "matches") => answer(200, lock(shared).feed_matches(&source)),
+        // What the library holds, for a source that schedules from it (`extension_library.rs`).
+        ("GET" | "HEAD", "library") => lock(shared).library_read(&|_| true, &split_target(&request.target).1),
         ("PUT", "collections") if source.record["curation"] != json!(true) =>
             answer(403, json!({"error": "this source must register with curation: true"})),
         ("PUT", "collections") => match body().and_then(|body| curated_lists(&body).map_err(|error| answer(400, json!({"error": error})))) {
@@ -721,7 +738,7 @@ pub(super) fn handle(shared: &SharedRuntime, request: &Request, path: &str) -> R
             Ok(body) => snapshot(shared, &source, &body, &mut sessions),
             Err(response) => response,
         },
-        (_, "items" | "snapshot" | "held" | "matches" | "collections") => answer(405, json!({"error": "method not allowed"})),
+        (_, "items" | "snapshot" | "held" | "matches" | "collections" | "library") => answer(405, json!({"error": "method not allowed"})),
         _ => answer(404, json!({"error": "no such feed endpoint"})),
     };
     drop(sessions);

@@ -1,6 +1,6 @@
 # The extension API
 
-Operators can let a tool read playback events or contribute [intro and credits markers](extension-media.md) for a library. Each installation gets a separate token. The API is off by default.
+Operators can let a tool read playback events, read what a library holds or contribute [intro and credits markers](extension-media.md) for a library. Each installation gets a separate token. The API is off by default.
 
 ## Grants
 
@@ -10,7 +10,7 @@ can read grants nothing). One entry per installation:
 ```json
 {"scanner": {"tokenSha256": "<sha256 of the token, 64 lowercase hex>",
              "sections": ["1"], "viewers": ["1"],
-             "permissions": ["events", "media", "markers"]}}
+             "permissions": ["events", "library", "media", "markers"]}}
 ```
 
 - The installation sends its token as `Authorization: Bearer <token>`; rex compares its SHA-256
@@ -62,6 +62,38 @@ Actions, from accepted `/:/timeline` reports (a report rex refuses is no event) 
 `buffering` reports keep the position and say nothing. Each event is the account that made the
 report. The journal keeps the last 10,000 events in `<state file>.extensions.jsonl` (0600)
 beside rex's state, or in memory under `--no-state`.
+
+## Library (`library`)
+
+`GET /rex/extensions/library` lists the grant's film and show libraries:
+
+```json
+{"sections": [{"id": "1", "title": "Movies", "type": "movie"}, {"id": "2", "title": "TV Shows", "type": "show"}]}
+```
+
+`GET /rex/extensions/library?section=1&after=K` pages one of them by ratingKey, 200 at a time:
+a film library's films, or a show library's shows, each with all its episodes in season and
+episode order. `next`, when there are more, is the `after` to ask with next.
+
+```json
+{"section": "2", "type": "show", "next": "100388", "items": [
+  {"ratingKey": "100300", "type": "show", "title": "Firefly", "year": 2002, "contentRating": "TV-14",
+   "genres": ["Drama", "Science Fiction"], "collections": ["Space"],
+   "episodes": [{"ratingKey": "100302", "type": "episode", "title": "Serenity", "season": 1, "episode": 1,
+                 "durationMs": 5280000, "contentRating": "TV-14"}]}]}
+```
+
+- An entry is what rex shows of the row: `ratingKey`, `type`, `title`, `year`, `contentRating`,
+  `summary`, `originallyAvailableAt`, `addedAt`, `guid`, `durationMs` (its first version's),
+  Plex's `genres` and its `collections`, each only when the row has it. Never a file's path, a
+  source or a link to the bytes.
+- Rows in the trash or deleted are left out, as a library listing leaves them out.
+- A library the grant does not list answers 404, as one that does not exist. A cursor that is
+  no number is a 400; any method but GET a 405.
+- The grant's `viewers` do not narrow it: it reads the libraries as their owner does.
+
+A registered source reads the same answer, over every library, at
+[`GET /rex/feed/{source}/library`](feed-api.md#get-rexfeedsourcelibrary----what-the-library-holds).
 
 ## Media and markers (`media`, `markers`)
 

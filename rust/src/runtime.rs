@@ -53,6 +53,7 @@ mod item_hubs;
 mod listing;
 mod limits;
 mod livetv;
+mod playout;
 pub(crate) mod logging;
 mod merge;
 mod music;
@@ -86,6 +87,7 @@ mod feed;
 mod source;
 mod extensions;
 mod extension_media;
+mod extension_library;
 use artwork::owns_artwork;
 /// The products' codec-suffix pass, for main.rs's `stream-titles` test adapter.
 pub use streams::{client_titles, CODEC_TITLE_PRODUCTS};

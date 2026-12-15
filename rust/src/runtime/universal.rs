@@ -154,6 +154,9 @@ pub(crate) struct Hardware {
     /// carry a WebVTT rendition at extensionless URLs, and jellyfin-ffmpeg 8.1.3 failed every run
     /// of them ("detected format webvtt ... mismatches allowed extensions", 2026-10-24).
     pub hls_lenient: bool,
+    /// FFmpeg takes `-readrate_initial_burst` (6.1 and later): a scheduled channel's tune makes
+    /// its first segments at once rather than in real time from the first (`playout.rs`).
+    pub readrate_burst: bool,
     pub filters: HashSet<String>,
     /// The GPU's own name, where its API tells it (NVENC's device list: `nvenc_gpu_name`).
     pub name: Option<String>,
@@ -161,7 +164,7 @@ pub(crate) struct Hardware {
 
 impl Hardware {
     fn software() -> Self {
-        Self { accel: Accel::None, decode: HashSet::new(), encode: false, tonemapx: false, opencl_tonemap: false, bounded_http: false, alpha_subtitles: false, hls_lenient: false, filters: HashSet::new(), name: None }
+        Self { accel: Accel::None, decode: HashSet::new(), encode: false, tonemapx: false, opencl_tonemap: false, bounded_http: false, alpha_subtitles: false, hls_lenient: false, readrate_burst: false, filters: HashSet::new(), name: None }
     }
 
     /// `HardwareDevicePath`'s option for the device the probe found, listed after `:Auto` as the
@@ -327,6 +330,9 @@ pub(crate) struct Plan {
     pub tone_mapping: Option<String>,
     pub boost_dialog: bool,
     pub normalize_loudness: bool,
+    /// A channel played from the library (`playout.rs`): each run reads the clip its first
+    /// segment airs in, converted to the plan's one picture and sound.
+    pub playout: Option<Arc<super::playout::Playout>>,
 }
 
 /// A subtitle file uploaded to rex (`_content` on its Stream row), written beside the run's
@@ -751,7 +757,7 @@ pub(crate) enum Path {
 
 /// A video Stream row that needs tonemapping: PQ or HLG, or any Dolby Vision layer --
 /// profile 5 signals no transfer at all (`tests/fixtures/transcode/hdr_probes.json`).
-fn hdr_stream(stream: &Value) -> bool {
+pub(super) fn hdr_stream(stream: &Value) -> bool {
     let text = |name: &str| stream.get(name).and_then(Value::as_str).unwrap_or_default();
     // zurg before d730b399 pushed no color_transfer at all (go-ffprobe v2.2.0 had no field): 2,677
     // HDR10 rows on rex-fun read 10-bit bt2020nc with colorTrc null and converted grey (2026-10-17).
@@ -780,6 +786,16 @@ pub(crate) fn ladder(plan: &Plan, hardware: &Hardware) -> Vec<Path> {
         return vec![Path::Software];
     };
     let mut paths = Vec::new();
+    // A scheduled channel reads a different file each run, which the plan's codec (its output's)
+    // says nothing of: decoded on the CPU, so no run of a codec the device lacks falls down the
+    // ladder and takes every later programme with it.
+    if plan.playout.is_some() {
+        if plan.hardware_encode && hardware.encode && hardware.accel != Accel::None {
+            paths.push(Path::EncodeOnly);
+        }
+        paths.push(Path::Software);
+        return paths;
+    }
     if plan.hardware_decode && hardware.encode && hardware.accel != Accel::None {
         // HDR stays on the device only where the probe tonemapped a frame through OpenCL;
         // otherwise it is tonemapped on the CPU (`tonemapx`), since a wrong guess is a green
@@ -836,6 +852,41 @@ pub(crate) fn ffmpeg_args(plan: &Plan, path: Path, hardware: &Hardware, start: i
 /// `ffmpeg_args` for a session's run `run`, which names the run's own soft subtitle file.
 pub(crate) fn ffmpeg_run_args(plan: &Plan, path: Path, hardware: &Hardware, start: i64, run: u64, dir: &std::path::Path) -> Vec<String> {
     let length = plan.segment_seconds() as i64;
+    // A scheduled channel's run reads the clip its first segment airs in (`playout.rs`): the plan
+    // as it is for that file -- its input, and its picture's HDR, scan and depth for the filters
+    // -- converted to the plan's one output. Past the last clip the channel is a slate.
+    // A Matroska stream's `start` is the client's offset in seconds, not a segment: its one run
+    // starts on the session's first segment, the moment it was decided. It ends with its clip,
+    // and the player asks `start` again, as it does when a live source's stream ends.
+    // ponytail: that reconnect per programme is not measured on Plex Desktop or HTPC.
+    let scheduled = plan.playout.as_ref().map(|playout| {
+        let segment = if plan.protocol == Protocol::Http { playout.first_segment() } else { start };
+        playout.run(segment, length, super::livetv::clock() as f64).unwrap_or(super::playout::Run {
+            input: None, seek: 0.0, take: (length * 30) as f64, audio: false, hdr: false, interlaced: false, bit_depth: 8, burst: 0.0,
+        })
+    });
+    let owned;
+    let plan = match &scheduled {
+        Some(scheduled) => {
+            let mut copy = plan.clone();
+            (copy.url, copy.auth) = scheduled.input.clone().unwrap_or_else(|| {
+                (format!("color=c=black:s={}x{}:r={}", super::playout::WIDTH, super::playout::HEIGHT, super::playout::FRAME_RATE), None)
+            });
+            copy.silent_audio = copy.audio.is_some() && !(scheduled.audio && scheduled.input.is_some());
+            if let Some(video) = copy.video.as_mut() {
+                video.copy = false;
+                video.hdr = scheduled.hdr;
+                video.interlaced = scheduled.interlaced;
+                video.bit_depth = scheduled.bit_depth;
+            }
+            if let Some(audio) = copy.audio.as_mut() {
+                audio.copy = false;
+            }
+            owned = copy;
+            &owned
+        }
+        None => plan,
+    };
     // A Matroska stream starts where the client's `offset` (seconds) says, and its media is
     // FFmpeg's stdout, so it reports no progress there.
     let http = plan.protocol == Protocol::Http;
@@ -895,6 +946,19 @@ pub(crate) fn ffmpeg_run_args(plan: &Plan, path: Path, hardware: &Hardware, star
             push(&mut args, &["-headers", &format!("Authorization: {auth}\r\n")]);
         }
         push(&mut args, &["-user_agent", super::upstream::UPSTREAM_UA]);
+    }
+    if let Some(scheduled) = &scheduled {
+        // Read at the clock's pace, or the run would make a programme's segments in a minute and
+        // the playlist's live edge would run ahead of the guide; a tune's first few at once.
+        push(&mut args, &["-readrate", "1"]);
+        if hardware.readrate_burst && scheduled.burst > 0.0 {
+            push(&mut args, &["-readrate_initial_burst", &format!("{:.3}", scheduled.burst)]);
+        }
+        if scheduled.input.is_none() {
+            push(&mut args, &["-f", "lavfi"]);
+        } else if scheduled.seek > 0.05 {
+            push(&mut args, &["-ss", &format!("{:.3}", scheduled.seek)]);
+        }
     }
     // A live source has no clock to seek on: a restart (after a dropped read) reads from its
     // live edge, and `-initial_offset` keeps the segments counting on.
@@ -974,7 +1038,9 @@ pub(crate) fn ffmpeg_run_args(plan: &Plan, path: Path, hardware: &Hardware, star
     // file so made stalls there. The last frame is held to the duration and the run stops on it.
     let tail = (converting && !plan.live() && matches!(plan.protocol, Protocol::Hls | Protocol::Dash))
         .then(|| plan.duration_ms as f64 / 1000.0 - offset as f64)
-        .filter(|seconds| *seconds > 0.0);
+        .filter(|seconds| *seconds > 0.0)
+        // A scheduled run is held on its last frame to the segment boundary it ends on.
+        .or(scheduled.as_ref().map(|scheduled| scheduled.take));
     let video_filter = video.filter(|video| !video.copy).map(|video| {
         let (w, h) = (video.width, video.height);
         // Deinterlaced first, on the frames' own side (`device_deinterlacer`; `ladder` keeps a path
@@ -1002,6 +1068,14 @@ pub(crate) fn ffmpeg_run_args(plan: &Plan, path: Path, hardware: &Hardware, star
                         chain.push(format!("zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap={algorithm}:desat=0:peak=100,zscale=t=bt709:m=bt709:r=tv,format=yuv420p"));
                     }
                 }
+                // A scheduled run's every file is fitted into the one picture, its own shape kept
+                // and the rest black, at the one frame rate: the stream a player holds is the same
+                // from one programme to the next.
+                // Its first frame at 0, so `-t` ends it on the boundary: a seek into a 24 fps file
+                // left the first at 0.043 s, and its last frame then overlapped the next run's first.
+                if plan.playout.is_some() {
+                    chain.push(format!("setpts=PTS-STARTPTS,scale={w}:{h}:force_original_aspect_ratio=decrease:flags=bicubic,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps={}", super::playout::FRAME_RATE));
+                }
                 if device.is_some() {
                     chain.push("format=nv12".to_string());
                     chain.push("hwupload".to_string());
@@ -1011,7 +1085,9 @@ pub(crate) fn ffmpeg_run_args(plan: &Plan, path: Path, hardware: &Hardware, star
                     chain.push("hwupload_cuda".to_string());
                     chain.push(format!("scale_cuda=w={w}:h={h}:format=nv12"));
                 } else {
-                    chain.push(format!("scale={w}:{h}:flags=bicubic"));
+                    if plan.playout.is_none() {
+                        chain.push(format!("scale={w}:{h}:flags=bicubic"));
+                    }
                     chain.push("format=yuv420p".to_string());
                 }
                 chain.join(",")
@@ -1082,6 +1158,13 @@ pub(crate) fn ffmpeg_run_args(plan: &Plan, path: Path, hardware: &Hardware, star
             }
             // A keyframe opens every segment; `t` counts from the run's own start.
             push(&mut args, &["-g", &gop.to_string(), "-force_key_frames", &format!("expr:gte(t,n_forced*{length})")]);
+            // A scheduled channel's runs meet on segment boundaries. B-frames delay a run's first
+            // picture by their reorder depth where it starts at 0 (the session's first run, with no
+            // `-initial_offset` to absorb it): its last frame then ran 43 ms into the next run's
+            // first (x264, 2026-12-15). Without them every run starts on its boundary.
+            if plan.playout.is_some() {
+                push(&mut args, &["-bf", "0"]);
+            }
         }
         None => {}
     }
@@ -1094,7 +1177,7 @@ pub(crate) fn ffmpeg_run_args(plan: &Plan, path: Path, hardware: &Hardware, star
                 // `plan_now` demoted can still name its list's head (dca), and aac stands in for it.
                 "-c:a", audio_encoder(&audio.codec).unwrap_or("aac"), "-ac", &audio.channels.to_string(), "-b:a", &format!("{}k", audio.bitrate),
                 "-ar", &audio.sampling_rate.to_string(),
-                "-af", &audio_filter(plan),
+                "-af", &if plan.playout.is_some() { format!("asetpts=PTS-STARTPTS,{},apad", audio_filter(plan)) } else { audio_filter(plan) },
             ]);
         }
     }
@@ -1397,7 +1480,14 @@ impl Session {
         let state = self.state.lock().ok()?;
         let next = state.done.range(state.run_start..).next_back().map_or(state.run_start, |(key, _)| key + 1);
         let last = if state.finished { next - 1 } else { next };
-        Some(((next - LIVE_WINDOW).max(state.run_start), last.max(state.run_start), state.finished))
+        // A scheduled channel's runs follow one another on the same clock, each programme's
+        // segments as good as the last's: a player a few segments behind keeps them listed
+        // across the change, where a restarted live source's older run is not trusted.
+        let floor = match self.plan.playout {
+            Some(_) => state.done.keys().next().copied().unwrap_or(state.run_start).min(state.run_start),
+            None => state.run_start,
+        };
+        Some(((next - LIVE_WINDOW).max(floor), last.max(state.run_start), state.finished))
     }
 
     fn touch(&self) {
@@ -2218,6 +2308,10 @@ impl Transcoder {
             let help = Command::new(&self.ffmpeg).args(["-hide_banner", "-h", "demuxer=hls"]).stdin(Stdio::null()).stderr(Stdio::null()).output();
             help.is_ok_and(|output| String::from_utf8_lossy(&output.stdout).contains("-extension_picky"))
         };
+        found.readrate_burst = {
+            let help = Command::new(&self.ffmpeg).args(["-hide_banner", "-h", "long"]).stdin(Stdio::null()).stderr(Stdio::null()).output();
+            help.is_ok_and(|output| String::from_utf8_lossy(&output.stdout).contains("-readrate_initial_burst"))
+        };
         found.bounded_http = cfg!(windows) && {
             let help = Command::new(&self.ffmpeg).args(["-hide_banner", "-h", "protocol=http"]).stdin(Stdio::null()).stderr(Stdio::null()).output();
             help.is_ok_and(|output| String::from_utf8_lossy(&output.stdout).contains("-request_size"))
@@ -2931,6 +3025,22 @@ impl Transcoder {
             } else {
                 String::new()
             };
+            // A scheduled channel's run ends on the segment boundary after its clip (`-t`): its
+            // last segment is whole, so it is kept, and the next clip's run starts after it. The
+            // live restart below would make that segment again from the same clip, for ever.
+            if session.plan.playout.is_some() && exited == Some(0) && next > start {
+                if let Ok(mut state) = session.state.lock() {
+                    if session.opened(next, start) {
+                        state.done.insert(next, span(next));
+                    }
+                    state.live_restarts = 0;
+                }
+                info!("TRANSCODE {} run {run}: its programme ends at segment {next}; the next from {}", session.id, next + 1);
+                if session.run.load(Ordering::SeqCst) == run && !session.stopped.load(Ordering::SeqCst) {
+                    self.launch_on(&session, next + 1, path);
+                }
+                return;
+            }
             // A run that fails before any segment is not the channel going on: that is the
             // ladder's, and a stale copy's (`force_next`).
             if session.plan.live() && ((exited.is_some() && next > start) || (exited.is_none() && live_stalled)) {
@@ -3976,6 +4086,21 @@ impl Runtime {
             return None;
         }
         if tone_mapping.is_some() && !hardware.supports_tone_mapping() && video.as_ref().is_some_and(|video| video.hdr && !video.copy) { return None; }
+        // A channel played from the library converts every programme to its one output, which a
+        // copy of the first file could not be; with nothing left to air it has nothing to read.
+        let playout = match row.get("_channel").filter(|channel| super::livetv::scheduled(channel)) {
+            Some(_) => Some(Arc::new(self.playout(row, if wire == Protocol::Dash { LIVE_DASH_FIRST } else { 0 })?)),
+            None => None,
+        };
+        let (mut video, mut audio) = (video, audio);
+        if playout.is_some() {
+            if let Some(video) = video.as_mut() {
+                video.copy = false;
+            }
+            if let Some(audio) = audio.as_mut() {
+                audio.copy = false;
+            }
+        }
         Some(Plan {
             rating_key: key.to_string(),
             part_id: part.get("id").map(string_value).unwrap_or_default(),
@@ -4009,6 +4134,7 @@ impl Runtime {
             tone_mapping,
             boost_dialog: boost_dialog && audio_stream.is_some(),
             normalize_loudness: normalize_loudness && audio_stream.is_some(),
+            playout,
         })
     }
 
@@ -4619,6 +4745,7 @@ mod tests {
             tone_mapping: Some("bt2390".into()),
             boost_dialog: false,
             normalize_loudness: false,
+            playout: None,
         }
     }
 

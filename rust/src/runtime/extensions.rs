@@ -233,6 +233,9 @@ pub(super) fn handle(shared: &SharedRuntime, request: &Request, path: &str) -> R
         let state = feed::lock(shared).state_path.clone();
         return events(&state, &grant, after);
     }
+    if path == "/rex/extensions/library" {
+        return feed::lock(shared).extension_library(&grant, request);
+    }
     if path.starts_with("/rex/extensions/media/") {
         let mut guard = feed::lock(shared);
         let response = super::extension_media::handle(&mut guard, request, path, &grant);

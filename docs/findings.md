@@ -16734,3 +16734,53 @@ across three episodes. Each position falls within the longest complete version.
 rex keeps the timeline check and lists the longest first among equally complete
 episode versions. This can change the default release clients play. A client
 that sends the shorter version's own duration still has to stay within it.
+
+## Channels from the library: one live stream from many files (2026-12-15)
+
+A Live TV channel whose guide names library rows (`docs/feed-api.md`, "Channels from the
+library"; `runtime/playout.rs`), as NostalgiaTV builds cable-style channels out of a Plex library
+(Lon.TV's review, 2026-12). Nothing here is PMS emulation: the channel is a live channel like a
+source's, every answer about it plexav's (above), and only where its conversion reads is new.
+What was measured, on this Mac with Homebrew FFmpeg 9.1 and libx264:
+
+- **Copying the files one after another cannot be one stream.** Library files differ in codec,
+  size, frame rate and audio layout from one programme to the next (HEVC 1920x800 with 5.1 AC3,
+  H.264 640x480 with mono AAC, MPEG-4 with no sound in the test), and a live player holds one
+  stream's codec and size. So each programme is converted to one picture and sound: 1280x720
+  H.264 at 30000/1001 with stereo AAC 48 kHz, fitted with `force_original_aspect_ratio=decrease`
+  and padded black, and the row's probe says exactly that (`livetv::scheduled_probe`), so the
+  decision, the tune's capture media and Now Playing describe what plays.
+- **One FFmpeg run a clip, on the session's segment clock.** Segment `k` airs at
+  `anchor + (k - first) * length`; a run starts on a segment, seeks its file to that moment, and
+  stops (`-t`) on the first boundary at or after the file's end, its last frame and silence padded
+  to it (`tpad`, `apad`). The next run starts on that boundary, seeked as far into the next file as
+  the boundary is past its start, so no run drifts from the guide and every segment is whole.
+  Three such runs (segments 2-6, 7-11, 12-14 of 2 s) wrote one MPEG-TS timeline FFmpeg read end to
+  end as 26.000 s, each segment's video starting within 0.033 s of the last one's end.
+- **A clean exit keeps its last segment.** A live source's run that ends is restarted from the
+  segment it was writing, which is right for a dropped read; a scheduled run ends on purpose on a
+  boundary, and restarting it there made that segment again from the same file. Its last segment
+  is kept and the next run starts after it (`universal.rs`, the watcher).
+- **B-frames shift the session's first run.** With x264's B-frames the first run (segment 0, no
+  `-initial_offset`) started its picture 0.067 s late (two frames at 29.97), and its last frame ran
+  43 ms into the next run's first; later runs, whose offset absorbs the reorder delay, started on
+  their boundary. `-bf 0` on scheduled runs, and each run's picture and sound rebased to 0
+  (`setpts`/`asetpts=PTS-STARTPTS`), put every run on its boundary.
+- **Read at the clock's pace.** A file is read as fast as FFmpeg converts it, which made a
+  programme's segments in seconds and ran the live playlist's edge ahead of the guide. Scheduled
+  runs read at `-readrate 1`, with `-readrate_initial_burst` (FFmpeg 6.1+, probed) for a tune's
+  first segments, cut by the lead a session already has, or each relaunch would add a burst.
+- **The playlist keeps the last programme's segments.** A live session's window starts at its
+  current run (an older run of a live source is not trusted); a scheduled session's runs follow
+  one another on one clock, so its window reaches back across the change.
+- **Hardware decode is off for scheduled runs.** The ladder picks the device's decoder by the
+  plan's codec, which for a scheduled channel is its output's, not each file's; a file the device
+  cannot decode would fail down the ladder for every later programme. Encoding stays on the device.
+
+`tests/test_livetv_schedule.py` tunes such a channel as Plex Web does and reads its live playlist
+across two programme changes: 21-22 segments numbered on, every one 1280x720 H.264 stereo AAC,
+the clock continuous, the films in the guide's order (letterboxed, pillarboxed, silent). On the
+2026.12.14 nightly the channel's item is refused ("not a video file") and there is nothing to
+tune. Not measured: a real Plex client across a programme change (Plex Web's hls.js and DASH, and
+Plex Desktop's Matroska stream, which ends at each change and asks `start` again as it does for a
+live source whose stream ends).
