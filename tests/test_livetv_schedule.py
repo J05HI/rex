@@ -296,6 +296,11 @@ def main():
         dash_query = [(name, value.replace(uuid, dash_uuid).replace(session, dash)) for name, value in query if name != "protocol"] + [("protocol", "dash")]
         call(port, "GET", "/video/:/transcode/universal/decision", query=dash_query, headers=headers)
         status, mpd = call(port, "GET", "/video/:/transcode/universal/start.mpd", query=dash_query, headers=headers)
+        # Its clock is rex's, said in the MPD: Shaka in a Chrome 2.4 s behind the server otherwise
+        # asked for segment 1 of a session starting at 2, and played nothing (2026-12-15).
+        timing = re.search(rb'<UTCTiming schemeIdUri="urn:mpeg:dash:utc:direct:2014" value="(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)Z"/>', mpd or b"")
+        said = __import__("calendar").timegm(tuple(int(part) for part in timing.groups()) + (0, 0, 0)) if timing else 0
+        check("the live MPD says rex's time (UTCTiming), within 5 s of now", timing and abs(said - time.time()) < 5, mpd[-300:])
         # A live DASH session's first segment is 2 (`LIVE_DASH_FIRST`), where its clock starts.
         first = 2
         chunks = []

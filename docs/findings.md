@@ -16795,6 +16795,16 @@ time black, letterboxed again), then the same over DASH by segment number. On th
 nightly the channel's item is refused ("not a video file"); on the first build (9ba8d7be) the
 session ended at segment 9 and DASH skipped a slot.
 
+**In a real player.** Shaka Player 3.3.1 (Plex Web's) in the Windows Chrome, the channel served
+by a rex on another machine over Tailscale, three films changing every 7-13 s, played 60 s across
+9 programme changes over HLS (1,733 frames, 2 dropped, no stall) and, once the MPD said rex's time,
+over DASH (1,748 frames, 9 dropped, no stall). Before that, DASH played nothing at all: that Chrome's
+clock was 2.4 s behind the server's, so Shaka took the live edge as segment 1 of a session starting
+at 2 (`LIVE_DASH_FIRST`) and asked for it every 2 s. Every converted live channel's DASH had that
+margin (2 s segments) and a copied one's 4 s: a live MPD now carries
+`<UTCTiming schemeIdUri="urn:mpeg:dash:utc:direct:2014">` with rex's time, which Shaka and FFmpeg's
+DASH reader both take.
+
 The library a source schedules from is read a page at a time (`GET /rex/feed/{source}/library`).
 The first build chose each page by reading every row of the section from the state file: with
 4,000 films on disk (1 MB row cache) its slowest page took 60 ms against 9 ms for a 500-film page

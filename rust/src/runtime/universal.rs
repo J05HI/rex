@@ -608,7 +608,15 @@ impl Plan {
                 audio.channels
             ));
         }
-        out.push_str("\t</Period>\n</MPD>\n");
+        out.push_str("\t</Period>\n");
+        // A live MPD's clock is rex's: a player whose own runs behind asks for a segment before the
+        // session's first, which is never made. Windows Chrome 2.4 s behind the server played a
+        // converted channel's 2 s segments not at all in Shaka 3.3.1, asking segment 1 of a session
+        // starting at 2 (2026-12-15). Shaka and FFmpeg's DASH reader take the server's time from it.
+        if self.live() {
+            out.push_str(&format!("\t<UTCTiming schemeIdUri=\"urn:mpeg:dash:utc:direct:2014\" value=\"{}\"/>\n", utc(now_seconds())));
+        }
+        out.push_str("</MPD>\n");
         out
     }
 
