@@ -144,7 +144,8 @@ def segment_facts(path, picture_only=False):
     audio = next((s for s in streams if s.get("codec_type") == "audio"), {})
     times = subprocess.run([FFPROBE, "-v", "error", "-select_streams", "v:0", "-show_entries", "packet=pts_time", "-of", "csv=p=0", path],
                            capture_output=True, text=True).stdout.split()
-    times = sorted(float(t) for t in times if t.strip())
+    # jellyfin-ffmpeg's ffprobe ends each csv line with a comma (`10.021333,`), Homebrew's does not.
+    times = sorted(float(t.split(",")[0]) for t in times if t.split(",")[0].strip())
     # One frame's luma along the middle row's left edge and the middle column's top: black bars
     # are pillarboxing and letterboxing.
     raw = subprocess.run([FFMPEG, "-v", "error", "-i", path, "-frames:v", "1", "-vf", "format=gray", "-f", "rawvideo", "-"],
