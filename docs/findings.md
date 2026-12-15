@@ -16770,6 +16770,17 @@ What was measured, on this Mac with Homebrew FFmpeg 9.1 and libx264:
   programme's segments in seconds and ran the live playlist's edge ahead of the guide. Scheduled
   runs read at `-readrate 1`, with `-readrate_initial_burst` (FFmpeg 6.1+, probed) for a tune's
   first segments, cut by the lead a session already has, or each relaunch would add a burst.
+- **One rule for a run's end.** A run's last segment is counted only once the next opens (HLS),
+  or already as its own file closes (DASH), so the segment a clean exit leaves at `next` is whole
+  for HLS and not yet made for DASH. The first build kept `next` only when the run had confirmed
+  another segment first: a one-segment run (a short slate, a few seconds of filler) fell to the
+  file's end path and finished the session with `#EXT-X-ENDLIST` after 10 segments, and DASH went
+  on from `next + 1` and left a slot unmade at every change. Now a clean exit keeps `next` where its
+  file is whole and goes on after it, else goes on at it. A run whose file fails (a 404 at the
+  source, nothing read) is no ladder step: the rest of that clip's time is black (`Playout::fail`)
+  and the channel goes on; only an encoder's failure goes down the ladder.
+- **`-readrate` is FFmpeg 5.0's.** 4.4.2 (Ubuntu 22.04's, which rex still runs on) has only `-re`,
+  the same pace; the transcoder's probe says which (`readrate`).
 - **The playlist keeps the last programme's segments.** A live session's window starts at its
   current run (an older run of a live source is not trusted); a scheduled session's runs follow
   one another on one clock, so its window reaches back across the change.
@@ -16778,9 +16789,17 @@ What was measured, on this Mac with Homebrew FFmpeg 9.1 and libx264:
   cannot decode would fail down the ladder for every later programme. Encoding stays on the device.
 
 `tests/test_livetv_schedule.py` tunes such a channel as Plex Web does and reads its live playlist
-across two programme changes: 21-22 segments numbered on, every one 1280x720 H.264 stereo AAC,
-the clock continuous, the films in the guide's order (letterboxed, pillarboxed, silent). On the
-2026.12.14 nightly the channel's item is refused ("not a video file") and there is nothing to
-tune. Not measured: a real Plex client across a programme change (Plex Web's hls.js and DASH, and
+for 48 s: 30 segments numbered on, every one 1280x720 H.264 stereo AAC, the clock continuous, the
+films in the guide's order (letterboxed, pillarboxed, one segment of black, silent, a gone file's
+time black, letterboxed again), then the same over DASH by segment number. On the 2026.12.14
+nightly the channel's item is refused ("not a video file"); on the first build (9ba8d7be) the
+session ended at segment 9 and DASH skipped a slot.
+
+The library a source schedules from is read a page at a time (`GET /rex/feed/{source}/library`).
+The first build chose each page by reading every row of the section from the state file: with
+4,000 films on disk (1 MB row cache) its slowest page took 60 ms against 9 ms for a 500-film page
+of Plex Web's grid sorted by a hot field. Chosen by the hot fields, a page reads only its own
+rows: 10 ms against 8, and 40,000 films in 80 pages in 1.3 s, the slowest 29 ms against 25
+(`tests/test_perf_library_read.py`). Not measured: a real Plex client across a programme change (Plex Web's hls.js and DASH, and
 Plex Desktop's Matroska stream, which ends at each change and asks `start` again as it does for a
 live source whose stream ends).

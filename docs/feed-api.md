@@ -849,8 +849,9 @@ rex only plays it. The item is a channel like the one above, with a `.m3u8` `pat
   rex finds): without one such a channel is not offered in Live TV at all. Hardware encoding is
   used where the transcoder has it; files are decoded on the CPU.
 - **A row rex cannot play is black and silence** for its time: one deleted, not a film, episode
-  or extra, with no video, at a source not registered, or in a library or past a filter of a
-  share that the account watching may not see. The guide still names it.
+  or extra, with no video, at a source not registered, whose file its source no longer serves, or
+  in a library or past a filter of a share that the account watching may not see. The guide still
+  names it, and the channel goes on to the next programme.
 - **The guide shows each programme as the source wrote it**: its `title`, `type` and the rest
   above, not the row's. A shared user who may watch Live TV sees every channel's guide, as on a
   real PMS, but only the programmes their share includes play.

@@ -52,6 +52,10 @@ pub(crate) struct Playout {
     anchor: f64,
     first: i64,
     clips: Vec<Clip>,
+    /// Clips whose file could not be read (gone at its source, a link expired, a filter the
+    /// FFmpeg lacks): black and silence for the rest of their time, never tried again by this
+    /// session, so one bad file is a gap in the channel and not its end.
+    failed: Arc<std::sync::Mutex<HashSet<usize>>>,
 }
 
 /// What one run of a scheduled session reads.
@@ -81,12 +85,27 @@ impl Playout {
         self.first
     }
 
+    /// The clip airing when `segment` starts, if any.
+    fn clip_at(&self, segment: i64, length: i64) -> Option<usize> {
+        let at = self.clock(segment, length);
+        self.clips.iter().position(|clip| clip.ends > at + 0.001).filter(|found| self.clips[*found].begins <= at + 0.001)
+    }
+
+    /// The clip a run starting on `segment` read could not be read: black for the rest of its time.
+    pub(crate) fn fail(&self, segment: i64, length: i64) {
+        if let (Some(found), Ok(mut failed)) = (self.clip_at(segment, length), self.failed.lock()) {
+            failed.insert(found);
+        }
+    }
+
     /// The run that starts on `segment`, or `None` once the clips are over.
     pub(crate) fn run(&self, segment: i64, length: i64, now: f64) -> Option<Run> {
         let at = self.clock(segment, length);
         let length = length as f64;
+        let failed = self.failed.lock().map(|failed| failed.clone()).unwrap_or_default();
         // The clip on now; in a gap between two, a slate until the next.
         let (clip, ends) = match self.clips.iter().position(|clip| clip.ends > at + 0.001) {
+            Some(found) if self.clips[found].begins <= at + 0.001 && failed.contains(&found) => (None, self.clips[found].ends),
             Some(found) if self.clips[found].begins <= at + 0.001 => (Some(&self.clips[found]), self.clips[found].ends),
             Some(found) => (None, self.clips[found].begins),
             None => return None,
@@ -200,7 +219,7 @@ impl Runtime {
             }
         }
         clips.sort_by(|a, b| a.begins.total_cmp(&b.begins));
-        (!clips.is_empty()).then_some(Playout { anchor: now as f64, first, clips })
+        (!clips.is_empty()).then_some(Playout { anchor: now as f64, first, clips, failed: Arc::default() })
     }
 }
 
@@ -215,7 +234,7 @@ mod tests {
     #[test]
     fn runs_follow_the_clock_and_end_on_segment_boundaries() {
         // The FFmpeg-only proof's schedule: a 0-13 s, b 13-22.009 s, c 22.009-29.009 s, tuned at 4.
-        let playout = Playout { anchor: 4.0, first: 2, clips: vec![clip(0.0, 13.0, "a", 0.0), clip(13.0, 22.009, "b", 0.0), clip(22.009, 29.009, "c", 0.0)] };
+        let playout = Playout { failed: Arc::default(), anchor: 4.0, first: 2, clips: vec![clip(0.0, 13.0, "a", 0.0), clip(13.0, 22.009, "b", 0.0), clip(22.009, 29.009, "c", 0.0)] };
         // Segment 2 airs at 4: a from 4 s, to the boundary after 13 (segment 7, at 14).
         let run = playout.run(2, 2, 4.0).unwrap();
         assert_eq!((run.input.unwrap().0.as_str(), run.seek, run.take), ("a", 4.0, 10.0));
@@ -233,8 +252,17 @@ mod tests {
     }
 
     #[test]
+    fn a_clip_that_failed_is_black_for_the_rest_of_its_time() {
+        let playout = Playout { failed: Arc::default(), anchor: 0.0, first: 0, clips: vec![clip(0.0, 10.0, "a", 0.0), clip(10.0, 20.0, "b", 0.0)] };
+        playout.fail(2, 2);
+        let run = playout.run(2, 2, 4.0).unwrap();
+        assert_eq!((run.input, run.take), (None, 6.0));
+        assert_eq!(playout.run(5, 2, 10.0).unwrap().input.unwrap().0, "b");
+    }
+
+    #[test]
     fn a_gap_is_a_slate_until_the_next_clip_and_a_lead_spends_no_burst() {
-        let playout = Playout { anchor: 100.0, first: 0, clips: vec![clip(100.0, 103.0, "a", 30.0), clip(110.0, 200.0, "b", 0.0)] };
+        let playout = Playout { failed: Arc::default(), anchor: 100.0, first: 0, clips: vec![clip(100.0, 103.0, "a", 30.0), clip(110.0, 200.0, "b", 0.0)] };
         let run = playout.run(0, 2, 100.0).unwrap();
         assert_eq!((run.seek, run.take, run.burst), (30.0, 4.0, BURST));
         // 104 is in the gap: a slate to the boundary at or after 110.

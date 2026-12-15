@@ -15,8 +15,10 @@
 use super::extensions::Grant;
 use super::*;
 
-/// At most this many films, or shows with their episodes, in one answer.
-const PAGE: usize = 200;
+/// At most this many films in one answer, or shows with all their episodes: a page reads only
+/// its own rows, so a library of 40,000 films is 80 reads of 500, not 80 reads of every row.
+const PAGE: usize = 500;
+const SHOW_PAGE: usize = 25;
 
 fn refuse(status: u16, error: &str) -> Response {
     super::extensions::answer(status, json!({"error": error}))
@@ -106,18 +108,21 @@ impl Runtime {
             Some(Err(_)) => return refuse(400, "after must be a ratingKey"),
         };
         let show = Value::get(section, "type").and_then(Value::as_str) == Some("show");
-        let mut tops = self
+        // Chosen by the fields every row keeps at hand (`HotRow`): only the page's rows are read.
+        let kind = if show { "show" } else { "movie" };
+        let mut keys = self
             .catalog
-            .rows_by(crate::catalog::By::Section, &wanted)
+            .lazy_by(crate::catalog::By::Section, &wanted)
             .into_iter()
-            .filter(|row| self.listed_row(row))
-            .filter(|row| Value::get(row, "type").and_then(Value::as_str) == Some(if show { "show" } else { "movie" }))
-            .filter_map(|row| Some((key_of(row)?.parse::<u64>().ok()?, row)))
-            .filter(|(key, _)| *key > after)
+            .filter(|row| row.get("deletedAt").is_none() && row.get("type").and_then(Field::as_str) == Some(kind))
+            .filter_map(|row| key_of(&row)?.parse::<u64>().ok())
+            .filter(|key| *key > after && !self.deleted.contains(&key.to_string()))
             .collect::<Vec<_>>();
-        tops.sort_by_key(|(key, _)| *key);
-        let more = tops.len() > PAGE;
-        tops.truncate(PAGE);
+        keys.sort_unstable();
+        let page = if show { SHOW_PAGE } else { PAGE };
+        let more = keys.len() > page;
+        keys.truncate(page);
+        let tops = keys.iter().filter_map(|key| Some((*key, self.catalog.get(&key.to_string())?))).collect::<Vec<_>>();
         let mut items = Vec::new();
         for (_, row) in &tops {
             let mut item = entry(row);
@@ -148,7 +153,7 @@ impl Runtime {
         }
         let mut answer = json!({"section": wanted, "type": if show { "show" } else { "movie" }, "items": items});
         if more {
-            answer["next"] = json!(tops.last().map(|(key, _)| key.to_string()));
+            answer["next"] = json!(keys.last().map(|key| key.to_string()));
         }
         super::extensions::answer(200, answer)
     }

@@ -71,7 +71,7 @@ beside rex's state, or in memory under `--no-state`.
 {"sections": [{"id": "1", "title": "Movies", "type": "movie"}, {"id": "2", "title": "TV Shows", "type": "show"}]}
 ```
 
-`GET /rex/extensions/library?section=1&after=K` pages one of them by ratingKey, 200 at a time:
+`GET /rex/extensions/library?section=1&after=K` pages one of them by ratingKey, 500 films or 25 shows at a time:
 a film library's films, or a show library's shows, each with all its episodes in season and
 episode order. `next`, when there are more, is the `after` to ask with next.
 

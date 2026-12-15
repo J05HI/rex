@@ -14,6 +14,7 @@ probe, is held), so there is nothing to tune.
     python3 tests/test_livetv_schedule.py      # needs ffmpeg with libx265 (REX_TRANSCODER, else PATH's); ~1 min
 """
 import functools
+import re
 import http.server
 import json
 import os
@@ -136,7 +137,7 @@ def probe(path):
     return json.loads(out.stdout)
 
 
-def segment_facts(path):
+def segment_facts(path, picture_only=False):
     """A segment's picture and sound: size, codecs, first video time, and what it shows."""
     streams = probe(path).get("streams", [])
     video = next((s for s in streams if s.get("codec_type") == "video"), {})
@@ -156,7 +157,11 @@ def segment_facts(path):
                             capture_output=True, text=True).stderr
     mean = next((float(line.split(":")[1].split()[0]) for line in volume.splitlines() if "mean_volume" in line), -999.0)
     middle = raw[(height // 2) * width + width // 2] if width and len(raw) >= width * height else 0
-    kind = ("slate" if middle < 30 else "silent") if mean < -80 else "pillarbox" if left < 30 else "letterbox" if top < 30 else "full"
+    if picture_only:
+        # A DASH representation of the picture alone: what it shows, nothing of its sound.
+        kind = "slate" if middle < 30 else "pillarbox" if left < 30 else "letterbox" if top < 30 else "full"
+    else:
+        kind = ("slate" if middle < 30 else "silent") if mean < -80 else "pillarbox" if left < 30 else "letterbox" if top < 30 else "full"
     return {"width": width, "height": height, "video": video.get("codec_name"), "audio": audio.get("codec_name"),
             "channels": audio.get("channels"), "first": times[0] if times else None, "last": times[-1] if times else None, "kind": kind}
 
@@ -190,18 +195,21 @@ def main():
         call(port, "PUT", "/rex/sources/films", {"url": "http://127.0.0.1:%d" % source_port})
         items = [{"id": name, "path": "films/" + name, "display": {"title": name.split(".")[0].title()},
                   "media_info": probe(os.path.join(files, name))} for name, _, _ in FILMS]
+        # A fourth film whose file its source no longer has: a 404 to the run that reads it.
+        items.append(dict(items[0], id="gone.mkv", path="films/gone.mkv", display={"title": "Gone"}))
         status, body = call(port, "POST", "/rex/feed/films/items", {"items": items})
         check("the three films are pushed", status == 200, body[:200])
         _, body = call(port, "GET", "/rex/feed/films/items", headers=[("Accept", "application/json")])
         keys = {row["id"]: str(row["ratingKey"]) for row in json.loads(body).get("items", json.loads(body) if isinstance(json.loads(body), list) else [])}
-        if not check("each film has a ratingKey", all(name in keys for name, _, _ in FILMS), body[:300]):
+        if not check("each film has a ratingKey", all(name in keys for name, _, _ in FILMS) and "gone.mkv" in keys, body[:300]):
             return 1
-        # The guide, from 4 s ago: wide 13 s, square in a 14 s slot (9.009 s of film, then
-        # a black slate), silent 7 s, over and over for an hour.
+        # The guide, from 4 s ago: wide 13 s; square in a 12 s slot, 9.009 s of film then black to
+        # its end, which is one run of one segment whichever second the clock starts on; silent
+        # 7 s; the gone film 8 s; over and over for an hour.
         now = int(time.time())
         guide, at = [], now - 4
         while at < now + 3600:
-            for name, slot in (("wide.mkv", 13), ("square.mp4", 14), ("silent.avi", 7)):
+            for name, slot in (("wide.mkv", 13), ("square.mp4", 12), ("silent.avi", 7), ("gone.mkv", 8)):
                 guide.append({"start": at, "end": at + slot, "title": name.split(".")[0].title(), "type": "movie",
                               "categories": ["Movie"], "item": keys[name]})
                 at += slot
@@ -236,7 +244,7 @@ def main():
         base = "/video/:/transcode/universal/session/%s/base/" % session
         # Read the live playlist for 36 s: past the change to the square film (~9 s in) and to
         # the silent one (~19 s in), fetching every segment as it is listed.
-        fetched, sequence, deadline = {}, [], time.time() + 40
+        fetched, sequence, deadline = {}, [], time.time() + 48
         while time.time() < deadline:
             status, body = call(port, "GET", base + "index.m3u8", headers=headers)
             if status == 200:
@@ -267,7 +275,7 @@ def main():
         kinds = [fact["kind"] for fact in facts]
         runs = [kind for index, kind in enumerate(kinds) if index == 0 or kinds[index - 1] != kind]
         check("the programmes air in the guide's order: %s" % " -> ".join(runs),
-              runs[:4] == ["letterbox", "pillarbox", "slate", "silent"], str(kinds))
+              runs[:6] == ["letterbox", "pillarbox", "slate", "silent", "slate", "letterbox"], str(kinds))
         # Its first airing: from the boundary after the wide film's end (1 s into it) to the boundary
         # after its own (8.009 s on), so 5 segments; then the rest of its 14 s slot is a black,
         # silent slate (the 2 segments to the boundary at or after the silent film's start).
@@ -275,7 +283,35 @@ def main():
         square = len(list(__import__("itertools").takewhile(lambda kind: kind == "pillarbox", kinds[start:])))
         check("the square film fills its slot to the boundary after it: %d segments" % square, square == 5, str(kinds))
         slate = len(list(__import__("itertools").takewhile(lambda kind: kind == "slate", kinds[start + square:])))
-        check("then black and silence to the next programme: %d segments" % slate, slate == 2, str(kinds))
+        check("then one segment of black and silence, a run of one segment, to the next programme: %d" % slate, slate == 1, str(kinds))
+        # The gone film: its run fails at the source, and its time is black, then the wide film again.
+        gone = [index for index in range(1, len(runs)) if runs[index - 1] == "silent" and runs[index] == "slate"]
+        check("a film its source no longer has is black for its time, and the channel goes on", bool(gone) and "letterbox" in runs[gone[0]:], str(kinds))
+        # Plex Web's DASH: the same channel tuned again, each segment asked by number as Shaka asks
+        # it, across the change from the wide film to the square one: none missing, every one whole.
+        dash = "schedule-dash-%d" % now
+        status, body = call(port, "POST", "/livetv/dvrs/2/channels/5/tune", headers=headers)
+        dash_uuid = (json.loads(body).get("MediaContainer", {}).get("MediaSubscription", [{}])[0].get("MediaGrabOperation", [{}])[0]
+                     .get("Metadata", {}).get("key", "").rsplit("/", 1)[-1]) if status == 200 else ""
+        dash_query = [(name, value.replace(uuid, dash_uuid).replace(session, dash)) for name, value in query if name != "protocol"] + [("protocol", "dash")]
+        call(port, "GET", "/video/:/transcode/universal/decision", query=dash_query, headers=headers)
+        status, mpd = call(port, "GET", "/video/:/transcode/universal/start.mpd", query=dash_query, headers=headers)
+        # A live DASH session's first segment is 2 (`LIVE_DASH_FIRST`), where its clock starts.
+        first = 2
+        chunks = []
+        for index in range(first, first + 20):
+            got, body = call(port, "GET", "/video/:/transcode/universal/session/%s/0/%d.m4s" % (dash, index), headers=headers, timeout=60)
+            path = os.path.join(scratch, "dash-%05d.mp4" % index)
+            open(path, "wb").write(body if got == 200 else b"")
+            chunks.append((index, got, segment_facts(path, picture_only=True) if got == 200 else {}))
+        call(port, "GET", "/video/:/transcode/universal/stop", query=[("session", dash)])
+        bad = [(index, got) for index, got, facts in chunks if got != 200 or facts.get("width") != 1280 or facts.get("first") is None]
+        dash_kinds = [facts.get("kind") for _, _, facts in chunks]
+        jumps = [(chunks[i][0], chunks[i][2]["last"], chunks[i + 1][2]["first"]) for i in range(len(chunks) - 1)
+                 if not bad and not (0 < chunks[i + 1][2]["first"] - chunks[i][2]["last"] < 0.2)]
+        changes = sum(1 for i in range(1, len(dash_kinds)) if dash_kinds[i] != dash_kinds[i - 1])
+        check("over DASH, 20 segments in a row by number, each whole, on one clock, across programme changes: %s" % dash_kinds,
+              status == 200 and not bad and not jumps and changes >= 2 and "slate" in dash_kinds, "%s %s" % (bad[:4], jumps[:4]))
         # With no FFmpeg the channel could never be watched: it is not offered at all.
         off_port = free_port()
         off_env = dict(env, REX_TRANSCODER="off")

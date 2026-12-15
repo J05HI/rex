@@ -675,9 +675,11 @@ python3 tests/test_livetv.py                # Live TV, a DVR of a source's live 
                                             # 1.43.4 PMS with an HDHomeRun and XMLTV): guide, What's On, pages, search, listings, the DVR,
                                             # Plex Web's and Android's tune played to decoded segments; a favourite plex.tv
                                             # keeps found by its number; no channel leaves the tunerless answers; needs ffmpeg
-python3 tests/test_livetv_schedule.py       # a channel whose guide names library rows: tuned as Plex Web does, its live playlist read across two
-                                            # programme changes, one 720p H.264/AAC stream on one clock; not offered without an FFmpeg; needs ffmpeg
+python3 tests/test_livetv_schedule.py       # a channel whose guide names library rows: tuned as Plex Web does, its live playlist read across
+                                            # programme changes, a one-segment slate and a file gone at its source, then over DASH: one 720p
+                                            # H.264/AAC stream on one clock; not offered without an FFmpeg; needs ffmpeg
 python3 tests/test_extension_library.py     # the library read: a grant's libraries paged by ratingKey, shows with their episodes, refusals, a source's own read
+python3 tests/test_perf_library_read.py     # a source's library read pages 4,000 films (40,000 with REX_PERF_SORT_MOVIES) reading only each page's rows
 python3 tests/test_livetv_shared.py         # a shared user's Live TV with the share's allowTuners 1 and 0, as plexav answered
                                             # it: the provider listed, reads and the tune, all 403 at 0 but What's On
 python3 tests/test_download_queue.py        # offline downloads: Plex for Android's queue flow, each item converted to one mp4

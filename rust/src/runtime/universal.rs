@@ -154,8 +154,10 @@ pub(crate) struct Hardware {
     /// carry a WebVTT rendition at extensionless URLs, and jellyfin-ffmpeg 8.1.3 failed every run
     /// of them ("detected format webvtt ... mismatches allowed extensions", 2026-10-24).
     pub hls_lenient: bool,
-    /// FFmpeg takes `-readrate_initial_burst` (6.1 and later): a scheduled channel's tune makes
-    /// its first segments at once rather than in real time from the first (`playout.rs`).
+    /// FFmpeg takes `-readrate` (5.0 and later; 4.4 has only `-re`, the same pace) and
+    /// `-readrate_initial_burst` (6.1 and later): a scheduled channel's tune makes its first
+    /// segments at once rather than in real time from the first (`playout.rs`).
+    pub readrate: bool,
     pub readrate_burst: bool,
     pub filters: HashSet<String>,
     /// The GPU's own name, where its API tells it (NVENC's device list: `nvenc_gpu_name`).
@@ -164,7 +166,7 @@ pub(crate) struct Hardware {
 
 impl Hardware {
     fn software() -> Self {
-        Self { accel: Accel::None, decode: HashSet::new(), encode: false, tonemapx: false, opencl_tonemap: false, bounded_http: false, alpha_subtitles: false, hls_lenient: false, readrate_burst: false, filters: HashSet::new(), name: None }
+        Self { accel: Accel::None, decode: HashSet::new(), encode: false, tonemapx: false, opencl_tonemap: false, bounded_http: false, alpha_subtitles: false, hls_lenient: false, readrate: false, readrate_burst: false, filters: HashSet::new(), name: None }
     }
 
     /// `HardwareDevicePath`'s option for the device the probe found, listed after `:Auto` as the
@@ -950,7 +952,7 @@ pub(crate) fn ffmpeg_run_args(plan: &Plan, path: Path, hardware: &Hardware, star
     if let Some(scheduled) = &scheduled {
         // Read at the clock's pace, or the run would make a programme's segments in a minute and
         // the playlist's live edge would run ahead of the guide; a tune's first few at once.
-        push(&mut args, &["-readrate", "1"]);
+        push(&mut args, if hardware.readrate { &["-readrate", "1"] } else { &["-re"] });
         if hardware.readrate_burst && scheduled.burst > 0.0 {
             push(&mut args, &["-readrate_initial_burst", &format!("{:.3}", scheduled.burst)]);
         }
@@ -2308,10 +2310,10 @@ impl Transcoder {
             let help = Command::new(&self.ffmpeg).args(["-hide_banner", "-h", "demuxer=hls"]).stdin(Stdio::null()).stderr(Stdio::null()).output();
             help.is_ok_and(|output| String::from_utf8_lossy(&output.stdout).contains("-extension_picky"))
         };
-        found.readrate_burst = {
-            let help = Command::new(&self.ffmpeg).args(["-hide_banner", "-h", "long"]).stdin(Stdio::null()).stderr(Stdio::null()).output();
-            help.is_ok_and(|output| String::from_utf8_lossy(&output.stdout).contains("-readrate_initial_burst"))
-        };
+        let options = Command::new(&self.ffmpeg).args(["-hide_banner", "-h", "long"]).stdin(Stdio::null()).stderr(Stdio::null()).output();
+        let options = options.map(|output| String::from_utf8_lossy(&output.stdout).to_string()).unwrap_or_default();
+        found.readrate = options.contains("-readrate ");
+        found.readrate_burst = options.contains("-readrate_initial_burst");
         found.bounded_http = cfg!(windows) && {
             let help = Command::new(&self.ffmpeg).args(["-hide_banner", "-h", "protocol=http"]).stdin(Stdio::null()).stderr(Stdio::null()).output();
             help.is_ok_and(|output| String::from_utf8_lossy(&output.stdout).contains("-request_size"))
@@ -3028,16 +3030,48 @@ impl Transcoder {
             // A scheduled channel's run ends on the segment boundary after its clip (`-t`): its
             // last segment is whole, so it is kept, and the next clip's run starts after it. The
             // live restart below would make that segment again from the same clip, for ever.
-            if session.plan.playout.is_some() && exited == Some(0) && next > start {
-                if let Ok(mut state) = session.state.lock() {
-                    if session.opened(next, start) {
+            // One rule for every end, since each programme is a run's end: a one-segment run (a few
+            // seconds of filler) confirms none of its segments before it exits, and a DASH run has
+            // counted its last chunk already, so `next` is whichever comes after what was made.
+            if let (Some(playout), Some(code)) = (session.plan.playout.as_ref(), exited) {
+                let whole = session.opened(next, start) && (code == 0 || session.plan.protocol == Protocol::Dash);
+                let made = next > start || whole;
+                let input = ["Error opening input", "Server returned", "Connection reset", "Invalid data", "No such file", "Connection refused"]
+                    .iter().any(|sign| detail.contains(sign));
+                if code != 0 && !made && !input && path != Path::Software {
+                    // The encoder, not the file: the ladder's.
+                    warning!("TRANSCODE {} run {run} on {path:?} exited {code}: {detail}", session.id);
+                    self.launch(&session, start, Some(path));
+                    return;
+                }
+                let from = match (code, whole) {
+                    (0, true) => next + 1,
+                    (0, false) if made => next,
+                    // Nothing read, or the file failed: the rest of its time is black.
+                    _ => {
+                        playout.fail(next, length as i64);
+                        warning!("TRANSCODE {} run {run}: its file could not be read ({}); black until the next programme",
+                                 session.id, if code == 0 { "nothing came out".to_string() } else { format!("FFmpeg exited {code}: {detail}") });
+                        next
+                    }
+                };
+                let again = session.state.lock().map(|mut state| {
+                    if whole {
                         state.done.insert(next, span(next));
                     }
-                    state.live_restarts = 0;
+                    state.live_restarts = if code == 0 && made { 0 } else { state.live_restarts + 1 };
+                    state.live_restarts <= LIVE_RESTARTS
+                }).unwrap_or(false);
+                if !again {
+                    if let Ok(mut state) = session.state.lock() {
+                        state.error = true;
+                    }
+                    error!("TRANSCODE {} run {run}: {LIVE_RESTARTS} runs in a row made nothing; giving up", session.id);
+                    return;
                 }
-                info!("TRANSCODE {} run {run}: its programme ends at segment {next}; the next from {}", session.id, next + 1);
+                info!("TRANSCODE {} run {run}: its programme ends at segment {next}; the next from {from}", session.id);
                 if session.run.load(Ordering::SeqCst) == run && !session.stopped.load(Ordering::SeqCst) {
-                    self.launch_on(&session, next + 1, path);
+                    self.launch_on(&session, from, path);
                 }
                 return;
             }
