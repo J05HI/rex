@@ -745,6 +745,9 @@ python3 tests/test_feed_late_film_ids.py    # a film its source places as anothe
 python3 tests/test_feed_episode_other_show.py # a version its source places under another show leaves the row of several for that show, by
                                             # digest (asked for whole) or whole, when none of its ids is one the row's show is known by
                                             # (fun's Monster S2E1 among Digimon's); ids in common keep it; a person's match kept
+python3 tests/test_feed_unnumbered_episodes.py # a file pushed as an episode of a show with no numbers is taken as unplaced: a version it is of an
+                                            # episode leaves, and it is shown unmatched under its release's name (fun's Farthing Wood DVD streams,
+                                            # Futurama's Polish S06); a person's match kept
 python3 tests/test_feed_source_named_move.py # a file placed by ids moves, on its key, to a show its source names itself (`kind: episode`, no
                                             # ids): the show it leaves keeps its title and goes once empty; a person's state and match kept (One Pace)
 python3 tests/test_feed_retry_placed.py     # an episode its source placed that Plex's agent had not named is named by the ten-minute retry, without a push (Animaniacs), one of several releases placed alike too (Re:ZERO S1E79)

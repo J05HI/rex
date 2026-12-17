@@ -550,6 +550,30 @@ impl Item {
         self.placed.as_ref()?.get("kind")?.as_str()
     }
 
+    /// An episode its source names a show for but places on no episode of it: no numbers, no TMDB
+    /// episode id and no part. On fun (2026-12-17) DMM placed three releases as shows and left some of
+    /// their files unnumbered -- The Animals of Farthing Wood's DVD streams (`VTS_01_0.VOB.mpg`),
+    /// the 1939 Buck Rogers serial inside the 1979 show's pack, Futurama's Polish season 6 -- and
+    /// zurg pushed each as an episode of that show: numbered in file order under it, every one
+    /// became a version of a real episode, or an "Episode N" beside them. Nothing says which
+    /// episode such a file is, so it is taken as `kind: "unplaced"` is: shown unmatched, apart.
+    fn unnumbered_episode(&self) -> bool {
+        self.kind() == Some("episode")
+            && self.part.is_none()
+            && super::scan::placed_numbers(self.placed.as_ref()).is_none()
+            && super::scan::placed_tmdb_episode(self.placed.as_ref()).is_none()
+            && ["imdb", "tmdb", "tvdb"].iter().any(|field| self.ids.get(*field).is_some_and(|id| !string_value(id).is_empty()))
+    }
+
+    /// Taken as `kind: "unplaced"`: nothing names it any more.
+    fn take_back(&mut self) {
+        self.unplaced = true;
+        self.placed = None;
+        self.ids.clear();
+        self.imdb = None;
+        self.tmdb = None;
+    }
+
     /// Whether anything names it in `library` (`scan::identified_by`): a placement with ids, or a
     /// TMDB id set by hand.
     fn identifiable(&self, library: &str) -> bool {
@@ -1145,6 +1169,18 @@ fn upsert(shared: &SharedRuntime, source: &Source, values: &[Value], mut seen: O
             let mut existing = rows.get(&item.id).map(|key| (key.clone(), false)).or_else(|| {
                 legacy.get(&item.file).map(|key| (key.clone(), true))
             });
+            // An episode of a show its source numbers nothing for is no episode of it
+            // (`unnumbered_episode`): a version it is of an episode row leaves, and it is shown
+            // unmatched in its release's file order, as the unplaced are. A film row it reaches
+            // stays the film (`test_feed_kind_change.py`), and a person's match keeps its row.
+            if library.kind == "show" && item.unnumbered_episode() {
+                let episode_or_none = existing.as_ref().is_none_or(|(key, _)| {
+                    guard.catalog.get(key).is_some_and(|row| row.get("type").and_then(Value::as_str) == Some("episode") && !guard.matched_by_hand(row))
+                });
+                if episode_or_none {
+                    item.take_back();
+                }
+            }
             // Sent by its digest alone: applied only where rex needs no probe, else asked for
             // whole. A snapshot sent every file's probe every six hours for rows that already had
             // it: 41,549 items, about 400 MB, all but 2% unchanged (the production server, 2026-10-24).
@@ -1340,10 +1376,14 @@ fn upsert(shared: &SharedRuntime, source: &Source, values: &[Value], mut seen: O
     }
 
     // -- off the lock: identification, once per release ---------------------------------
-    let mut groups: BTreeMap<(String, String), Vec<usize>> = BTreeMap::new();
+    // Files nothing places (`unplaced`, or `unnumbered_episode`) are named apart from their release's
+    // placed ones: named together, the release took its first file's answer, and One Pace's Specials,
+    // three unnumbered files beside Whole Cake Island 01 placed on Netflix Stand Up Specials' S1E1,
+    // left that episode unmatched with them.
+    let mut groups: BTreeMap<(String, String, bool), Vec<usize>> = BTreeMap::new();
     for (index, (item, library, plan)) in plans.iter().enumerate() {
         if matches!(plan, Plan::Show | Plan::Row { reidentify: true, .. } | Plan::Row { refresh_title: true, .. }) {
-            groups.entry((library.key.clone(), item.release.clone())).or_default().push(index);
+            groups.entry((library.key.clone(), item.release.clone(), item.unplaced)).or_default().push(index);
         }
     }
     let mut arrivals: HashMap<usize, Arrival> = HashMap::new();
