@@ -421,7 +421,12 @@ What the fields do:
 - **Late ids.** A push whose placement or hand-set TMDB id names what the row was not identified
   as re-identifies it on the same ratingKey, keeping its watch state (an episode moves to the
   show its new identity names, on the numbers it was placed on, else the ones it had). So does
-  any push of a row whose ids named nothing when they came. A
+  any push of a row whose ids named nothing when they came. Every id a push brings is compared,
+  not its IMDb id alone: a push naming a film by its IMDb id alone, then its placement by IMDb
+  and TMDB, re-identifies it on the second. A film re-identified as a title another row already
+  is joins that row as a version. A version of a film of several that its source now places as
+  another film leaves the row for its own, as an episode's version placed on other numbers does;
+  a person's Fix Match keeps the row as they matched it. A
   season takes the identity its episodes bring -- its guid and ids, summary and poster, the
   show's poster -- whatever its first episode lacked, unless a
   person locked the field; seasons left without one are given theirs when the server starts.

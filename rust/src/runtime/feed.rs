@@ -1302,11 +1302,17 @@ fn upsert(shared: &SharedRuntime, source: &Source, values: &[Value], mut seen: O
                             || named
                                 && item.identifiable(&library.kind)
                                 && (retry
-                                    || match (&item.imdb, &item.tmdb) {
-                                        (Some(imdb), _) => unnamed || had.get("imdb").map(string_value).as_deref() != Some(imdb.as_str()),
-                                        (None, Some(tmdb)) => unnamed || had.get("tmdb").map(string_value).as_deref() != Some(tmdb.as_str()),
-                                        _ => false,
-                                    }));
+                                    // Every id the push brings, not its IMDb id alone: zurg pushes an id
+                                    // set by hand at once as the IMDb id alone, and DMM's placement of it
+                                    // (IMDb and TMDB) minutes later. Compared by the IMDb id, the second
+                                    // matched the first and was never asked about, so a film whose first
+                                    // push named nothing kept its old title for good (fun's Baws End of
+                                    // Evangelion, still The Dark Horse, 2026-12-17).
+                                    || (item.imdb.is_some() || item.tmdb.is_some())
+                                        && (unnamed
+                                            || [("imdb", &item.imdb), ("tmdb", &item.tmdb)].into_iter().any(|(field, id)| {
+                                                id.as_ref().is_some_and(|id| had.get(field).map(string_value).as_deref() != Some(id.as_str()))
+                                            }))));
                     // Nothing numbered it: it keeps the numbers it has, and is identified on them
                     // (a row is renumbered by its source alone).
                     if super::scan::placed_numbers(item.placed.as_ref()).is_none() {
@@ -5473,11 +5479,35 @@ fn version_leaves(row: &Value, source: &str, item: &Item, library: &str) -> bool
     let numbers = super::scan::placed_numbers(item.placed.as_ref());
     let elsewhere = match (row.get("type").and_then(Value::as_str), library) {
         (Some("movie"), "show") => numbers.is_some(),
+        // A film's version its source now places as another film: fun's Peter Pan.mkv, one of two
+        // versions of the 1953 film until zurg placed it as the 2003 one (2026-12-17), stayed a
+        // version of 1953 through every push, since a row of several is never re-identified by one
+        // of its releases. By the ids the row was named by (its `_identify`), not the version's own,
+        // which the push that named nothing had already overwritten.
+        (Some("movie"), "movie") => other_film(row, item, library),
         (Some("episode"), "movie") => item.kind() == Some("movie"),
         (Some("episode"), _) => numbers.is_some_and(|numbers| here != Some(numbers)) || on_another_show(row, source, item, library),
         _ => false,
     };
     elsewhere && versions(row).len() > 1
+}
+
+/// Whether `item` is placed as a film other than the one `row` was named as: its TMDB id, else its
+/// IMDb id, against the ids the row's identification reported. A row named by nothing (no report)
+/// or an item placed by no id is no other film.
+fn other_film(row: &Value, item: &Item, library: &str) -> bool {
+    let Some(("movie", tmdb, imdb)) = super::scan::identified_by(Some(&item.ids), item.placed.as_ref(), library) else {
+        return false;
+    };
+    let Some(report) = row.get("_identify").filter(|report| report.is_object()) else {
+        return false;
+    };
+    let reported = |field: &str| report.get(field).filter(|id| !id.is_null()).map(string_value).filter(|id| !id.is_empty());
+    match (tmdb, reported("tmdb"), imdb, reported("imdb")) {
+        (Some(tmdb), Some(had), _, _) => tmdb.to_string() != had,
+        (_, _, Some(imdb), Some(had)) => imdb != had,
+        _ => false,
+    }
 }
 
 /// Whether `item` places its file on a show its source names itself (`scan::source_named`) that

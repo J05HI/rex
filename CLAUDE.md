@@ -739,6 +739,9 @@ python3 tests/test_feed_episode_ids.py      # a pushed `tmdb_episode` is Plex's 
 python3 tests/test_feed_kind_change.py      # a version placed in a library of the other kind leaves its row of several, pushed whole or by
                                             # its digest (asked for whole); a person's match, unnumbered episodes and a rex with no show library
                                             # keep the row (a Discord user's Primal S03, two releases once a film)
+python3 tests/test_feed_late_film_ids.py    # a film its source places as another title moves there: a film of one joins the row that title
+                                            # already is, a version of several leaves for a row of its own, compared by every id pushed (fun's
+                                            # End of Evangelion, still The Dark Horse, and Peter Pan 2003 in the 1953 film); a person's match kept
 python3 tests/test_feed_source_named_move.py # a file placed by ids moves, on its key, to a show its source names itself (`kind: episode`, no
                                             # ids): the show it leaves keeps its title and goes once empty; a person's state and match kept (One Pace)
 python3 tests/test_feed_retry_placed.py     # an episode its source placed that Plex's agent had not named is named by the ten-minute retry, without a push (Animaniacs), one of several releases placed alike too (Re:ZERO S1E79)
