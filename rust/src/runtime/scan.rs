@@ -166,6 +166,23 @@ pub(super) fn placed_tmdb_episode(placed: Option<&Value>) -> Option<i64> {
     placed?.get("tmdb_episode")?.as_i64().filter(|id| *id > 0)
 }
 
+/// Every id its source placed a file's episode by, as Plex's agent writes them in a Guid:
+/// `tmdb://`, `tvdb://`, `imdb://`.
+pub(super) fn placed_episode_guids(placed: Option<&Value>) -> Vec<String> {
+    let Some(placed) = placed else { return Vec::new() };
+    let mut out = Vec::new();
+    if let Some(id) = placed_tmdb_episode(Some(placed)) {
+        out.push(format!("tmdb://{id}"));
+    }
+    if let Some(id) = placed.get("tvdb_episode").and_then(Value::as_i64).filter(|id| *id > 0) {
+        out.push(format!("tvdb://{id}"));
+    }
+    if let Some(id) = placed.get("imdb_episode").and_then(Value::as_str).filter(|id| id.starts_with("tt")) {
+        out.push(format!("imdb://{id}"));
+    }
+    out
+}
+
 /// What a row or an item is identified by: the `kind` and ids its source placed it with, or a TMDB
 /// id a person set by hand at the source, read as its library's kind ("movie" or "show"). Answers
 /// ("movie" or "show", TMDB id, IMDb id); None for anything else, an IMDb or TVDB id without a
@@ -254,7 +271,8 @@ pub(super) fn name_release(plan: &Library, arrivals: &mut [Arrival]) {
         // Numbers its source placed the file on are TMDB's, which Plex's agent keeps; any other
         // is rex's own file order and names no row of Plex's.
         let pushed = placed_numbers(arrival.extra.get("_placed")).filter(|_| show);
-        let tmdb_episode = placed_tmdb_episode(arrival.extra.get("_placed")).filter(|_| show);
+        let episode_ids: Vec<String> = if show { placed_episode_guids(arrival.extra.get("_placed")) } else { Vec::new() };
+        let tmdb_episode = (!episode_ids.is_empty()).then_some(0);
         let mut numbers = arrival.numbers.filter(|_| show);
         let mut meta = Map::new();
         meta.insert("title".to_string(), json!(title));
@@ -262,7 +280,7 @@ pub(super) fn name_release(plan: &Library, arrivals: &mut [Arrival]) {
         if let Some(described) = &identity.row {
             let mut found = plex
                 .filter(|_| pushed.is_some() || tmdb_episode.is_some())
-                .and_then(|p| identify::plex_episode(p, &seasons, &mut episodes, tmdb_episode, pushed));
+                .and_then(|p| identify::plex_episode_by(p, &seasons, &mut episodes, &episode_ids, pushed));
             if let Some((_, episode, _)) = found.as_mut() {
                 newer(episode);
             }

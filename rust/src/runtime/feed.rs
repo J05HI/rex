@@ -378,6 +378,16 @@ impl Item {
             if let (true, Some(id)) = (kind == "episode", number("tmdb_episode", 1)) {
                 placed.insert("tmdb_episode".to_string(), json!(id));
             }
+            // The same episode's TVDB and IMDb ids, where its source knows them: Plex's agent lists
+            // only those for some shows' episodes (Animaniacs S1E2 on, rex-fun 2026-10-23), and
+            // where Plex's order is not TMDB's the TMDB numbers name another episode of Plex's
+            // (`identify::plex_episode_by`).
+            if let (true, Some(id)) = (kind == "episode", number("tvdb_episode", 1)) {
+                placed.insert("tvdb_episode".to_string(), json!(id));
+            }
+            if let (true, Some(id)) = (kind == "episode", text("imdb_episode").filter(|id| id.starts_with("tt"))) {
+                placed.insert("imdb_episode".to_string(), json!(id));
+            }
             Value::Object(placed)
         });
         let edition = match value.get("edition_title") {
@@ -561,7 +571,7 @@ impl Item {
         self.kind() == Some("episode")
             && self.part.is_none()
             && super::scan::placed_numbers(self.placed.as_ref()).is_none()
-            && super::scan::placed_tmdb_episode(self.placed.as_ref()).is_none()
+            && super::scan::placed_episode_guids(self.placed.as_ref()).is_empty()
             && ["imdb", "tmdb", "tvdb"].iter().any(|field| self.ids.get(*field).is_some_and(|id| !string_value(id).is_empty()))
     }
 
@@ -1305,7 +1315,13 @@ fn upsert(shared: &SharedRuntime, source: &Source, values: &[Value], mut seen: O
                     // names itself that the row is not under is somewhere else too, whatever its
                     // numbers: it moves there, and the show it leaves keeps its title.
                     let elsewhere = row.is_some_and(|row| on_another_show(row, &source.name, &item, &library.kind));
-                    let replaced = elsewhere || item.placed.is_some() && row.is_some_and(|row| version_placed(row, 0) != item.placed.as_ref());
+                    // Placed by a TMDB episode id that is not the row's own: the row sits on another episode
+                    // of Plex's than the one its source placed it on, and a push of the same placement
+                    // changed nothing (`elsewhere_than_placed`).
+                    let misplaced = row.is_some_and(|row| elsewhere_than_placed(row, &item));
+                    let replaced = elsewhere
+                        || misplaced
+                        || item.placed.is_some() && row.is_some_and(|row| version_placed(row, 0) != item.placed.as_ref());
                     let by_hand = row.is_some_and(|row| guard.matched_by_hand(row));
                     let several = row.is_some_and(|row| versions(row).len() > 1);
                     let refresh_title = !by_hand && !elsewhere && row.is_some_and(|row| {
@@ -1330,7 +1346,9 @@ fn upsert(shared: &SharedRuntime, source: &Source, values: &[Value], mut seen: O
                     // A clip is its parent's: no library, so never "moved", and no title of its own.
                     let reidentify = !relocate
                         && !row.is_some_and(|row| by_hand || row.get("type").and_then(Value::as_str) == Some("clip"))
-                        && (!several || row.is_some_and(|row| unmatched_alike(row) && version_placed(row, 0) == item.placed.as_ref()))
+                        && (!several
+                            || row.is_some_and(|row| unmatched_alike(row) && version_placed(row, 0) == item.placed.as_ref())
+                            || misplaced)
                         && (moved
                             || replaced
                             // Placed, but Plex's agent had no row for its numbers when it came
@@ -5561,6 +5579,38 @@ fn probe_kept(row: &Value, source: &str, item: &Item, probe: &str, library: &str
     (same, item.extra.is_some() && titled || version_leaves(row, source, item, library) || part_leaves(row, source, item))
 }
 
+/// Whether `row`, an episode, is not the episode of Plex's its source placed it on: every version
+/// placed alike on one episode's ids (`tmdb_episode`, `tvdb_episode`, `imdb_episode`), none of which
+/// the row's Guids, Plex's own for the episode it sits on, list. A person's locked index keeps the row where they put it. On fun
+/// (2026-12-17) twelve Animaniacs episodes sat one number off their files -- S1E45 "Wakko's America"
+/// held Four Score and Seven Migraines Ago, placed on TMDB episode 1906438, Plex's S1E44 -- under
+/// index locks a repair had set; once unlocked, every push of the same placement changed nothing.
+fn elsewhere_than_placed(row: &Value, item: &Item) -> bool {
+    let wanted = super::scan::placed_episode_guids(item.placed.as_ref());
+    if wanted.is_empty()
+        || row.get("type").and_then(Value::as_str) != Some("episode")
+        || row.as_object().is_some_and(|row| super::edit::field_locked(row, "index"))
+    {
+        return false;
+    }
+    // Every version placed on this episode: each shares an id with the push. A source pushes a row's
+    // versions one at a time, so the others may still hold fewer of its ids (a TMDB id alone, before
+    // its TVDB id came); one placed on another episode holds none of them.
+    let alike = versions(row).iter().all(|(_, _, index)| {
+        super::scan::placed_episode_guids(version_placed(row, *index)).iter().any(|id| wanted.contains(id))
+    });
+    let own: Vec<&str> = row
+        .get("Guid")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|guid| guid.get("id").and_then(Value::as_str))
+        .collect();
+    // Judged only by a scheme the row's Guids name at all: one Plex lists no id of says nothing.
+    let judged = wanted.iter().any(|id| own.iter().any(|own| own.split("://").next() == id.split("://").next()));
+    alike && judged && !wanted.iter().any(|id| own.contains(&id.as_str()))
+}
+
 /// Whether `item`, a version of `row` holding several, leaves it to be placed on its own: its
 /// source places it on other numbers than the row's, or it goes to a `library` of the other kind
 /// than the row is. Other numbers alone once did, so a film's version placed as an episode stayed:
@@ -5582,10 +5632,26 @@ fn version_leaves(row: &Value, source: &str, item: &Item, library: &str) -> bool
     let elsewhere = match (row.get("type").and_then(Value::as_str), library) {
         (Some("movie"), "show") => numbers.is_some(),
         (Some("episode"), "movie") => item.kind() == Some("movie"),
-        (Some("episode"), _) => numbers.is_some_and(|numbers| here != Some(numbers)) || on_another_show(row, source, item, library),
+        // Numbers that are not the row's move a version, unless the row is the episode its source
+        // placed it on by id: placed by TMDB's or TVDB's episode id, the file sits under Plex's numbers
+        // for it, which need not be its source's (Animaniacs' Four Score and Seven Migraines Ago, sent
+        // as TMDB's S1E45, is Plex's S1E44), and every push asked for it whole again.
+        (Some("episode"), _) => {
+            numbers.is_some_and(|numbers| here != Some(numbers)) && !lists_placed_episode(row, item)
+                || on_another_show(row, source, item, library)
+        }
         _ => false,
     };
     elsewhere && versions(row).len() > 1
+}
+
+/// Whether `row`'s Guids, Plex's for the episode it is, list an id its source placed `item` by.
+fn lists_placed_episode(row: &Value, item: &Item) -> bool {
+    let wanted = super::scan::placed_episode_guids(item.placed.as_ref());
+    !wanted.is_empty()
+        && row.get("Guid").and_then(Value::as_array).into_iter().flatten().any(|guid| {
+            guid.get("id").and_then(Value::as_str).is_some_and(|id| wanted.iter().any(|want| want == id))
+        })
 }
 
 /// Whether `item` places its file on a show its source names itself (`scan::source_named`) that

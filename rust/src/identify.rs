@@ -178,6 +178,23 @@ pub fn plex_episode(
     tmdb_episode: Option<i64>,
     numbers: Option<(i64, i64)>,
 ) -> Option<(Value, Value, (i64, i64))> {
+    let wanted: Vec<String> = tmdb_episode.map(|id| format!("tmdb://{id}")).into_iter().collect();
+    plex_episode_by(p, seasons, episodes, &wanted, numbers)
+}
+
+/// `plex_episode` by every id its source placed the episode by (`tmdb://`, `tvdb://`, `imdb://`):
+/// Plex's episode whose Guids list any of them. Animaniacs' episodes from S1E2 on list only their
+/// IMDb and TVDB ids at Plex's agent, and Plex numbers them otherwise than TMDB does: DMM's S1E45,
+/// TMDB's Four Score and Seven Migraines Ago, is Plex's S1E44 (tvdb://101963), and placed by its
+/// TMDB id alone the file fell back on the numbers, Plex's S1E45, another episode (rex-fun,
+/// 2026-12-17).
+pub fn plex_episode_by(
+    p: &dyn PlexSource,
+    seasons: &HashMap<String, Value>,
+    episodes: &mut HashMap<String, HashMap<String, Value>>,
+    wanted: &[String],
+    numbers: Option<(i64, i64)>,
+) -> Option<(Value, Value, (i64, i64))> {
     let mut rows_of = |season: &Value| -> HashMap<String, Value> {
         let Some(guid) = season.get("guid").and_then(Value::as_str) else {
             return HashMap::new();
@@ -185,14 +202,17 @@ pub fn plex_episode(
         episodes.entry(guid.to_string()).or_insert_with(|| plex_children_rows(p, guid)).clone()
     };
     let at = |season: i64, rows: &HashMap<String, Value>, episode: i64| rows.get(&episode.to_string()).cloned().map(|row| (row, (season, episode)));
-    let Some(id) = tmdb_episode else {
+    if wanted.is_empty() {
         let (season, episode) = numbers?;
         let found = seasons.get(&season.to_string())?.clone();
         let (row, numbers) = at(season, &rows_of(&found), episode)?;
         return Some((found, row, numbers));
+    }
+    let lists = |row: &Value| {
+        row.get("Guid").and_then(Value::as_array).is_some_and(|ids| {
+            ids.iter().any(|entry| entry.get("id").and_then(Value::as_str).is_some_and(|id| wanted.iter().any(|want| want == id)))
+        })
     };
-    let wanted = format!("tmdb://{id}");
-    let lists = |row: &Value| row.get("Guid").and_then(Value::as_array).is_some_and(|ids| ids.iter().any(|entry| entry.get("id").and_then(Value::as_str) == Some(wanted.as_str())));
     let mut order: Vec<(i64, &Value)> = seasons.iter().filter_map(|(index, season)| Some((index.parse().ok()?, season))).collect();
     order.sort_by_key(|(index, _)| (Some(*index) != numbers.map(|n| n.0), *index));
     for (index, season) in order {
@@ -204,14 +224,18 @@ pub fn plex_episode(
     }
     // Plex lists the id under no episode: Animaniacs' episodes from S1E2 on carry only imdb:// and
     // tvdb:// ids (rex-fun, 2026-10-23), and matched none. The episode at the pushed numbers stands
-    // when it lists no TMDB id at all; one that lists another is another episode than the file's.
+    // when it lists no id of a kind the file was placed by; one that lists another is another
+    // episode than the file's.
     let (season, episode) = numbers?;
     let found = seasons.get(&season.to_string())?.clone();
     let (row, numbers) = at(season, &rows_of(&found), episode)?;
-    let tmdb_listed = row.get("Guid").and_then(Value::as_array).is_some_and(|ids| {
-        ids.iter().any(|entry| entry.get("id").and_then(Value::as_str).is_some_and(|id| id.starts_with("tmdb://")))
+    let schemes: Vec<&str> = wanted.iter().filter_map(|id| id.split("://").next()).collect();
+    let listed = row.get("Guid").and_then(Value::as_array).is_some_and(|ids| {
+        ids.iter().any(|entry| {
+            entry.get("id").and_then(Value::as_str).and_then(|id| id.split("://").next()).is_some_and(|scheme| schemes.contains(&scheme))
+        })
     });
-    (!tmdb_listed).then_some((found, row, numbers))
+    (!listed).then_some((found, row, numbers))
 }
 
 /// The title a release is, as its source named it, and what Plex's agent adds to that.
