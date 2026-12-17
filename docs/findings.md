@@ -16810,6 +16810,32 @@ The first build chose each page by reading every row of the section from the sta
 4,000 films on disk (1 MB row cache) its slowest page took 60 ms against 9 ms for a 500-film page
 of Plex Web's grid sorted by a hot field. Chosen by the hot fields, a page reads only its own
 rows: 10 ms against 8, and 40,000 films in 80 pages in 1.3 s, the slowest 29 ms against 25
-(`tests/test_perf_library_read.py`). Not measured: a real Plex client across a programme change (Plex Web's hls.js and DASH, and
-Plex Desktop's Matroska stream, which ends at each change and asks `start` again as it does for a
-live source whose stream ends).
+(`tests/test_perf_library_read.py`).
+
+Real Plex clients, 2026-12-17: rex 852901b0 claimed to a test account on a 2-core test host
+(Intel VAAPI encode, a tailnet certificate), the Channels addon of rex-addons 0.18 with one
+channel of five 6.5-8 min films, in order.
+
+- **Plex Web 4.163.0** (app.plex.tv in Windows Chrome 159, a browser context of its own allowed
+  local network access): the guide listed the channel and its programmes, and a click tuned it
+  over DASH. On an idle host it played from the first frame at 30 fps: the segments asked in
+  order from 2, each init segment once. 11 min across two programme changes (rex's runs at
+  segments 78 and 273): no stall after the start, 20 frames dropped in 16,917. With the host
+  loaded (two x264 encodes beside it) it skipped segment 2, read the init segment again and had a
+  picture about 5 s after the tune. Overloaded (load average 21) it showed none for 100 s: rex
+  answered each segment 9-16 s after the MPD said it was there, the MPD's window is 12 s deep, and
+  Plex Web, finding its segment gone, jumped ahead (it asked 4, 5, 6, 8, 9, 11, 12, 15 ...),
+  reading the init segments again each time, until the encode was under 12 s late.
+  Plex Web does not start where Shaka's own formula puts a player (`test_http_mkv.py`'s
+  `first_segment`, 2 here): it asks the window's oldest segment, 0, then one a few seconds on
+  (3, or 2). A clock 6 segments back (window 20 s) therefore did not help: it asked 0 and then
+  2 eight times, all before the run's first segment, and had a picture 8 s after the tune.
+  Open: what Plex Web starts a live DASH stream at, measured, before the clock or window move.
+- **Plex Desktop 1.115.0 for Linux** (the snap, on the same host under Xvfb): tuned the channel
+  with `protocol=http`, a Matroska stream. At the programme's end rex's stream ended cleanly (81 MB),
+  Plex Desktop played out its buffer, asked a new decision 41 s later at the session's 203 s and
+  went on into the next programme, its timeline naming the new airing from its start: it reconnects
+  at each change and keeps its place, behind the guide by what it had fallen behind (42 s on that
+  overloaded host), as a live buffer is. Not seen: its picture, which Xvfb's capture does not hold.
+- A rex's transcoder probe (`-readrate`, `-readrate_initial_burst`) ends in the background a few
+  seconds after it starts: a channel tuned before then runs on `-re` with no head start.
