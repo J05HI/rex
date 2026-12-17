@@ -1153,7 +1153,8 @@ fn upsert(shared: &SharedRuntime, source: &Source, values: &[Value], mut seen: O
                 let kept = existing.as_ref().is_some_and(|(key, legacy)| {
                     !legacy && guard.catalog.get(key).is_some_and(|row| {
                         let (same, splits) = probe_kept(row, &source.name, &item, probe, &library.kind);
-                        same && (!(splits || guard.version_strays(row, &item, &library)) || guard.matched_by_hand(row))
+                        same && (!(splits || guard.version_strays(row, &item, &library) || guard.version_retitled(row, &item, &library.kind))
+                            || guard.matched_by_hand(row))
                     })
                 });
                 if !kept && !retry {
@@ -1225,7 +1226,10 @@ fn upsert(shared: &SharedRuntime, source: &Source, values: &[Value], mut seen: O
             // library of its own now holds while the row's other releases stay (`version_strays`).
             if let (Some((key, _)), false, true) = (&existing, retry, item.media_info.is_some()) {
                 let leaves = guard.catalog.get(key).is_some_and(|row| {
-                    (version_leaves(row, &source.name, &item, &library.kind) || guard.version_strays(row, &item, &library)) && !guard.matched_by_hand(row)
+                    (version_leaves(row, &source.name, &item, &library.kind)
+                        || guard.version_strays(row, &item, &library)
+                        || guard.version_retitled(row, &item, &library.kind))
+                        && !guard.matched_by_hand(row)
                 });
                 if leaves && guard.drop_version(key, &source.name, &item.id) {
                     guard.dirty = true;
@@ -3786,6 +3790,64 @@ impl Runtime {
             })
     }
 
+    /// Whether `item`, a version of `row` holding several, is placed as another title than the row:
+    /// a film as another film, an episode under another show, when none of the ids it is placed by
+    /// (TMDB, IMDb, TVDB) is one the row's title is known by -- the `Guid`s Plex's agent lists for
+    /// the film or the episode's show, and the ids the row and its title were identified by. A row
+    /// of several is never re-identified by one of its releases, so on fun (2026-12-17) Netflix's
+    /// Monster S2E1, grabbed for Digimon S2E1 and placed so, stayed one of six versions of Digimon's
+    /// S2E1 once zurg placed it as Monster's: the numbers were the same, and nothing compared the
+    /// show. So did Peter Pan.mkv in the 1953 film once placed as the 2003 one. Ids in common keep it:
+    /// one title can be several TMDB entries (Monster's Menendez season is TMDB 225634 and its
+    /// anthology 113988, both Plex's Monster), and a version that left by its TMDB id alone would join
+    /// the same row again on every push.
+    fn version_retitled(&self, row: &Value, item: &Item, library: &str) -> bool {
+        let wanted = match (row.get("type").and_then(Value::as_str), library) {
+            (Some("movie"), "movie") => "movie",
+            (Some("episode"), "show") => "show",
+            _ => return false,
+        };
+        if versions(row).len() < 2 {
+            return false;
+        }
+        let Some((kind, _, _)) = super::scan::identified_by(Some(&item.ids), item.placed.as_ref(), library) else {
+            return false;
+        };
+        if kind != wanted {
+            return false;
+        }
+        let pushed: Vec<String> = ["tmdb", "imdb", "tvdb"]
+            .iter()
+            .filter_map(|field| {
+                let id = item.ids.get(*field).map(string_value).filter(|id| !id.is_empty() && id != "0")?;
+                Some(format!("{field}://{id}"))
+            })
+            .collect();
+        // The title's own Guids: the film's, or the episode's show's (an episode's are its own and
+        // name no show). The identification reports of both name the title as well.
+        let title = if wanted == "show" {
+            row.get("grandparentRatingKey").map(string_value).and_then(|key| self.catalog.get(&key)).cloned()
+        } else {
+            Some(row.clone())
+        };
+        let mut known: HashSet<String> = HashSet::new();
+        for guid in title.as_ref().and_then(|title| title.get("Guid")).and_then(Value::as_array).into_iter().flatten() {
+            if let Some(id) = guid.get("id").and_then(Value::as_str) {
+                known.insert(id.to_string());
+            }
+        }
+        for source in [Some(row), title.as_ref()].into_iter().flatten() {
+            if let Some(report) = source.get("_identify").filter(|report| report.is_object()) {
+                for field in ["tmdb", "imdb", "tvdb"] {
+                    if let Some(id) = report.get(field).filter(|id| !id.is_null()).map(string_value).filter(|id| !id.is_empty()) {
+                        known.insert(format!("{field}://{id}"));
+                    }
+                }
+            }
+        }
+        !known.is_empty() && !pushed.is_empty() && !pushed.iter().any(|id| known.contains(id))
+    }
+
     /// Whether `item`, a version of `row` holding several, leaves it for `library`, the one its
     /// folder picks now: a library of the row's kind other than the row's, which the row's other
     /// releases do not all go to (all of them do, and the row moves whole, `relocate`). A user's
@@ -5479,35 +5541,11 @@ fn version_leaves(row: &Value, source: &str, item: &Item, library: &str) -> bool
     let numbers = super::scan::placed_numbers(item.placed.as_ref());
     let elsewhere = match (row.get("type").and_then(Value::as_str), library) {
         (Some("movie"), "show") => numbers.is_some(),
-        // A film's version its source now places as another film: fun's Peter Pan.mkv, one of two
-        // versions of the 1953 film until zurg placed it as the 2003 one (2026-12-17), stayed a
-        // version of 1953 through every push, since a row of several is never re-identified by one
-        // of its releases. By the ids the row was named by (its `_identify`), not the version's own,
-        // which the push that named nothing had already overwritten.
-        (Some("movie"), "movie") => other_film(row, item, library),
         (Some("episode"), "movie") => item.kind() == Some("movie"),
         (Some("episode"), _) => numbers.is_some_and(|numbers| here != Some(numbers)) || on_another_show(row, source, item, library),
         _ => false,
     };
     elsewhere && versions(row).len() > 1
-}
-
-/// Whether `item` is placed as a film other than the one `row` was named as: its TMDB id, else its
-/// IMDb id, against the ids the row's identification reported. A row named by nothing (no report)
-/// or an item placed by no id is no other film.
-fn other_film(row: &Value, item: &Item, library: &str) -> bool {
-    let Some(("movie", tmdb, imdb)) = super::scan::identified_by(Some(&item.ids), item.placed.as_ref(), library) else {
-        return false;
-    };
-    let Some(report) = row.get("_identify").filter(|report| report.is_object()) else {
-        return false;
-    };
-    let reported = |field: &str| report.get(field).filter(|id| !id.is_null()).map(string_value).filter(|id| !id.is_empty());
-    match (tmdb, reported("tmdb"), imdb, reported("imdb")) {
-        (Some(tmdb), Some(had), _, _) => tmdb.to_string() != had,
-        (_, _, Some(imdb), Some(had)) => imdb != had,
-        _ => false,
-    }
 }
 
 /// Whether `item` places its file on a show its source names itself (`scan::source_named`) that

@@ -424,9 +424,13 @@ What the fields do:
   any push of a row whose ids named nothing when they came. Every id a push brings is compared,
   not its IMDb id alone: a push naming a film by its IMDb id alone, then its placement by IMDb
   and TMDB, re-identifies it on the second. A film re-identified as a title another row already
-  is joins that row as a version. A version of a film of several that its source now places as
-  another film leaves the row for its own, as an episode's version placed on other numbers does;
-  a person's Fix Match keeps the row as they matched it. A
+  is joins that row as a version. A version of a row of several that its source now places as
+  another title -- a film as another film, an episode under another show -- leaves the row for
+  that title, as an episode's version placed on other numbers does, when none of the ids it is
+  placed by is one the row's title is known by (the Guids Plex's agent lists for the film or the
+  episode's show, and the ids the row was identified by): a title several TMDB entries name stays.
+  Pushed by its digest alone, such a version is asked for whole. A person's Fix Match keeps the row
+  as they matched it. A
   season takes the identity its episodes bring -- its guid and ids, summary and poster, the
   show's poster -- whatever its first episode lacked, unless a
   person locked the field; seasons left without one are given theirs when the server starts.
