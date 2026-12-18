@@ -751,6 +751,8 @@ python3 tests/test_feed_unnumbered_episodes.py # a file pushed as an episode of 
 python3 tests/test_feed_episode_placed_guid.py # an episode placed by its TVDB or IMDb id as well as its TMDB id is Plex's episode listing any of them,
                                             # and a row that is not that episode moves there on its key; a person's locked index kept (fun's
                                             # Animaniacs S1E44-E47, one off under index locks)
+python3 tests/test_feed_fold_rounds.py      # the releases of one episode (one agent guid) are one row even when the row that survives holds another
+                                            # file of each of them (fun's Animaniacs S1E66: You Risk Your Life beside the local Jockey for Position row)
 python3 tests/test_feed_source_named_move.py # a file placed by ids moves, on its key, to a show its source names itself (`kind: episode`, no
                                             # ids): the show it leaves keeps its title and goes once empty; a person's state and match kept (One Pace)
 python3 tests/test_feed_retry_placed.py     # an episode its source placed that Plex's agent had not named is named by the ten-minute retry, without a push (Animaniacs), one of several releases placed alike too (Re:ZERO S1E79)

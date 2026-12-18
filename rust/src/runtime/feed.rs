@@ -4429,65 +4429,96 @@ impl Runtime {
         let mut folded = HashSet::new();
         let mut gone = Vec::new();
         let mut untrash = Vec::new();
-        for (_, mut rows) in slots {
+        for (_, pending) in slots {
             // Rows in the trash are folded only into what is there: their files are gone.
-            if rows.len() < 2 || rows.iter().all(|row| row.1) || only.is_some_and(|only| !rows.iter().any(|row| only.contains(&row.3))) {
+            if pending.len() < 2 || pending.iter().all(|row| row.1) || only.is_some_and(|only| !pending.iter().any(|row| only.contains(&row.3))) {
                 continue;
             }
-            rows.sort();
-            let (survivor, revived) = (rows[0].3.clone(), rows[0].1);
-            let Some(first) = self.catalog.get(&survivor).cloned() else {
-                continue;
-            };
-            let mut releases = release_files(&first);
-            let mut media = if revived { Vec::new() } else { tagged_media(&first) };
-            let mut emptied = false;
-            let mut joined = false;
-            for (_, trashed, _, other) in &rows[1..] {
-                let Some(row) = self.catalog.get(other).cloned() else {
+            // In rounds: episodes the survivor cannot take -- another file of one of its releases --
+            // that Plex's agent names as one episode fold into one another, beside it. On fun
+            // (2026-12-18) Animaniacs' S1E66 slot held a local row of the three Jockey for Position
+            // files (placed on ids Plex lists for no episode, so on their numbers) beside three rows of
+            // You Risk Your Life, one release each: that row survived, every other was another file of
+            // one of its releases, and the three were never folded into one another. Only a guid an
+            // agent gave says two such files are one episode: a release's other files are not.
+            let mut rounds = vec![pending];
+            while let Some(mut rows) = rounds.pop() {
+                if rows.len() < 2 || rows.iter().all(|row| row.1) {
+                    continue;
+                }
+                rows.sort();
+                let mut deferred: Vec<_> = Vec::new();
+                let (survivor, revived) = (rows[0].3.clone(), rows[0].1);
+                let Some(first) = self.catalog.get(&survivor).cloned() else {
                     continue;
                 };
-                let theirs = release_files(&row);
-                if !trashed && join_parts(&mut media, &tagged_media(&row)) {
-                    joined = true;
-                    info!("FEED folded {other} into {survivor} as another part");
-                } else if theirs.iter().any(|(release, file)| releases.iter().any(|(held, name)| held == release && name != file)) {
-                    continue;
-                } else {
-                    // A save stopped between the survivor's write and the others' deletes
-                    // brings an absorbed row back: its release is already a Media here.
-                    let held: HashSet<(String, String)> = media.iter().filter_map(media_release).collect();
-                    if !trashed {
-                        media.extend(tagged_media(&row).into_iter().filter(|version| media_release(version).is_none_or(|release| !held.contains(&release))));
-                    }
-                    emptied |= *trashed;
-                    info!("FEED folded {other} into {survivor} as another version");
-                }
-                releases.extend(theirs);
-                folded.insert(other.clone());
-                gone.push(row);
-            }
-            // A row in the trash that another release of its episode joins leaves it with that
-            // release's files, as a real PMS's item takes a new file of its episode: Freakazoid's
-            // S1E1 and S1E2 were trashed when zurg stopped naming their archives' members, and a
-            // release of them coming later would have been a row beside them.
-            if !(revived && media.is_empty()) {
-                if let Some(object) = self.catalog.get_mut(&survivor).and_then(Value::as_object_mut) {
-                    if revived || joined {
-                        take_release(object, &media[0]);
-                        if let Some(duration) = media[0].get("duration") {
-                            object.insert("duration".to_string(), duration.clone());
+                let mut releases = release_files(&first);
+                let mut media = if revived { Vec::new() } else { tagged_media(&first) };
+                let mut emptied = false;
+                let mut joined = false;
+                for entry in &rows[1..] {
+                    let (_, trashed, _, other) = entry;
+                    let Some(row) = self.catalog.get(other).cloned() else {
+                        continue;
+                    };
+                    let theirs = release_files(&row);
+                    if !trashed && join_parts(&mut media, &tagged_media(&row)) {
+                        joined = true;
+                        info!("FEED folded {other} into {survivor} as another part");
+                    } else if theirs.iter().any(|(release, file)| releases.iter().any(|(held, name)| held == release && name != file)) {
+                        deferred.push(entry.clone());
+                        continue;
+                    } else {
+                        // A save stopped between the survivor's write and the others' deletes
+                        // brings an absorbed row back: its release is already a Media here.
+                        let held: HashSet<(String, String)> = media.iter().filter_map(media_release).collect();
+                        if !trashed {
+                            media.extend(tagged_media(&row).into_iter().filter(|version| media_release(version).is_none_or(|release| !held.contains(&release))));
                         }
+                        emptied |= *trashed;
+                        info!("FEED folded {other} into {survivor} as another version");
                     }
-                    object.insert("Media".to_string(), Value::Array(media));
+                    releases.extend(theirs);
+                    folded.insert(other.clone());
+                    gone.push(row);
                 }
-                if revived || emptied {
-                    untrash.push(survivor.clone());
+                // A row in the trash that another release of its episode joins leaves it with that
+                // release's files, as a real PMS's item takes a new file of its episode: Freakazoid's
+                // S1E1 and S1E2 were trashed when zurg stopped naming their archives' members, and a
+                // release of them coming later would have been a row beside them.
+                if !(revived && media.is_empty()) {
+                    if let Some(object) = self.catalog.get_mut(&survivor).and_then(Value::as_object_mut) {
+                        if revived || joined {
+                            take_release(object, &media[0]);
+                            if let Some(duration) = media[0].get("duration") {
+                                object.insert("duration".to_string(), duration.clone());
+                            }
+                        }
+                        object.insert("Media".to_string(), Value::Array(media));
+                    }
+                    if revived || emptied {
+                        untrash.push(survivor.clone());
+                    }
                 }
-            }
-            self.order_versions(&survivor);
-            if let Some(row) = self.catalog.get(&survivor).cloned() {
-                self.push_timeline_entry(&row, 5, None, None, None, None);
+                self.order_versions(&survivor);
+                if let Some(row) = self.catalog.get(&survivor).cloned() {
+                    self.push_timeline_entry(&row, 5, None, None, None, None);
+                }
+                let mut episodes: HashMap<String, Vec<_>> = HashMap::new();
+                for entry in deferred {
+                    let Some(row) = self.catalog.get(&entry.3).cloned() else {
+                        continue;
+                    };
+                    let guid = row.get("guid").and_then(Value::as_str).unwrap_or_default();
+                    if row.get("type").and_then(Value::as_str) != Some("episode") || guid.is_empty() || guid.starts_with("local://") {
+                        continue;
+                    }
+                    let guid = Some(guid.to_string());
+                    if let Some(guid) = guid {
+                        episodes.entry(guid).or_default().push(entry);
+                    }
+                }
+                rounds.extend(episodes.into_values());
             }
         }
         if folded.is_empty() {
