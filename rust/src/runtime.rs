@@ -30,6 +30,7 @@ use crate::hotrow::{AnyRow, Field, Lazy, Row};
 
 mod accounts;
 mod analysis;
+mod timed;
 mod artwork;
 mod blur;
 mod ultrablur;
@@ -52,6 +53,7 @@ mod item_hubs;
 mod listing;
 mod limits;
 mod livetv;
+mod playout;
 pub(crate) mod logging;
 mod merge;
 mod music;
@@ -66,6 +68,7 @@ mod rexdirect;
 mod scan;
 mod search;
 mod sessions;
+mod playback_report;
 mod showprefs;
 mod spellfix;
 mod stats;
@@ -82,6 +85,9 @@ pub(crate) mod upstream;
 mod wire;
 mod feed;
 mod source;
+mod extensions;
+mod extension_media;
+mod extension_library;
 use artwork::owns_artwork;
 /// The products' codec-suffix pass, for main.rs's `stream-titles` test adapter.
 pub use streams::{client_titles, CODEC_TITLE_PRODUCTS};
@@ -306,11 +312,14 @@ impl<T> std::ops::DerefMut for Versioned<T> {
 /// six-digit keys held 1,953,042 bytes as `String`s (24 bytes a slot of a set grown to 65,536,
 /// and 6 on the heap) and hold 589,832 as numbers (2026-11-02,
 /// `a_start_keeps_the_deleted_keys_small`). A key no number prints back as ("0123", "+1", a
-/// catalog's own) is kept as it is. Saved in the sets' order, which a `HashSet`'s always was.
+/// catalog's own) is kept as it is. A full save uses set order. Later additions append in arrival order.
 #[derive(Debug, Default)]
 struct Keys {
     numbers: HashSet<u64>,
     others: HashSet<Box<str>>,
+    // Only track additions between snapshots. A restored set or a set
+    // with removals needs a new baseline before it can append.
+    appended: Option<Vec<String>>,
 }
 
 impl Keys {
@@ -321,17 +330,27 @@ impl Keys {
     }
 
     fn insert(&mut self, key: &str) -> bool {
-        match Self::number(key) {
+        let added = match Self::number(key) {
             Some(number) => self.numbers.insert(number),
             None => self.others.insert(key.into()),
+        };
+        if added {
+            if let Some(keys) = &mut self.appended {
+                keys.push(key.to_string());
+            }
         }
+        added
     }
 
     fn remove(&mut self, key: &str) -> bool {
-        match Self::number(key) {
+        let removed = match Self::number(key) {
             Some(number) => self.numbers.remove(&number),
             None => self.others.remove(key),
+        };
+        if removed {
+            self.appended = None;
         }
+        removed
     }
 
     fn contains(&self, key: &str) -> bool {
@@ -698,6 +717,8 @@ pub struct Runtime {
     /// A Matroska conversion (`protocol=http`) the router accepted; `handle_connection` runs
     /// its FFmpeg and streams it after the runtime lock is released.
     pending_stream: Option<universal::StreamPlan>,
+    /// A soft subtitle's stream, served outside the lock (`universal::serve_subtitles`).
+    pending_subtitles: Option<universal::SubtitleStream>,
     /// The video transcoder, only with `REX_TRANSCODER` (`universal.rs`).
     transcoder: Option<Arc<universal::Transcoder>>,
     /// The download queue's items and their conversions (`downloads.rs`).
@@ -710,6 +731,19 @@ pub struct Runtime {
     /// A remote artwork url the router answered with (`_serve_image`); fetched, cached,
     /// after the lock is released, so a slow image host never holds up the API.
     pending_image: Option<String>,
+    /// The film or show whose own artwork `pending_image` is, with the agent urls it held then
+    /// (`artwork::agent_urls`): asked of Plex's agent again when the fetch fails
+    /// (`artwork::ask_agent_again`).
+    pending_image_row: Option<(String, String)>,
+    /// The show whose theme music `pending_image` is, as its agent is asked for the url it signs
+    /// for it now (`PlexMeta::theme`): the agent, the library's language and the show's agent id.
+    pending_theme: Option<(Arc<plexmeta::PlexMeta>, String, String)>,
+    /// Rows a Refresh Metadata asks Plex's agent about again (a show's seasons with it), whose
+    /// frames wait for the answers (`artwork::ask_agent_again`).
+    pending_agent_artwork: Vec<String>,
+    /// Rows asked again for a failed fetch since the start, with the urls they held, and when a
+    /// failed fetch may ask again: never once the agent answered, ten minutes on when it did not.
+    agent_artwork_asked: HashMap<String, i64>,
     /// `/service(s)/ultrablur/colors`: the palette its image falls back to, answered once the
     /// image is read outside the lock.
     pending_ultrablur: Option<Value>,
@@ -795,6 +829,7 @@ pub struct Runtime {
     next_playlist_item: i64,
     /// Keys a merge or a delete freed: a split never reuses one (measured).
     retired_keys: Versioned<Vec<i64>>,
+    retired_saved: usize,
     /// The lowest library key a new library may take: a real PMS never reuses a library's
     /// id, and the share grants and section prefs keyed by a deleted one stayed on its key.
     section_next: i64,
@@ -807,6 +842,11 @@ pub struct Runtime {
     /// its guid and what is stored against the guid (the rating and the prefs) -- by the
     /// lowercased tag name. `library.py`'s `_collection_guids`.
     collection_guids: HashMap<String, Value>,
+    /// Each curating source's last collections (`PUT /rex/feed/{source}/collections`), kept so a
+    /// title that arrives later joins them (`curate_arrivals`), and the names of those
+    /// collections a person deleted, which the source no longer makes: `{"lists": [...],
+    /// "deleted": ["lowercased name"]}` by source.
+    curated: BTreeMap<String, Value>,
     /// Client identifiers in the order the server first saw them (`""` is device 1).
     device_order: Vec<String>,
     device_first_seen: HashMap<String, i64>,
@@ -882,6 +922,7 @@ pub struct Runtime {
     /// What the state database holds as of the last snapshot; a snapshot writes only
     /// the difference (`store.rs`).
     store_cache: store::Cache,
+    credential_checkpoint_pending: bool,
     /// Bumped whenever the spelling vocabulary is replaced (it is never edited in
     /// place), so a save rewrites it only then rather than serialising it every time.
     spelling_serial: u64,
@@ -1048,6 +1089,7 @@ impl Runtime {
             pending_segment: None,
             pending_dash_start: None,
             pending_stream: None,
+            pending_subtitles: None,
             // `redirect-only` promises rex carries no stream, and every conversion reads its source.
             transcoder: if options.part_mode == "redirect-only" {
                 info!("transcoder off: --part-mode redirect-only");
@@ -1060,6 +1102,10 @@ impl Runtime {
             pending_download: None,
             pending_artifact: None,
             pending_image: None,
+            pending_image_row: None,
+            pending_theme: None,
+            pending_agent_artwork: Vec::new(),
+            agent_artwork_asked: HashMap::new(),
             pending_ultrablur: None,
             pending_claim: None,
             pending_agent: None,
@@ -1109,9 +1155,11 @@ impl Runtime {
             next_playlist: playlists::PLAYLIST_BASE + 1,
             next_playlist_item: 0,
             retired_keys: Versioned::default(),
+            retired_saved: 0,
             section_next: 0,
             next_scan_key: 0,
             collection_guids: HashMap::new(),
+            curated: BTreeMap::new(),
             device_order: vec![String::new()],
             device_first_seen: HashMap::new(),
             plays: Vec::new(),
@@ -1155,6 +1203,7 @@ impl Runtime {
             save_serial: 0,
             pending_save: None,
             store_cache: store::Cache::default(),
+            credential_checkpoint_pending: false,
             spelling_serial: 0,
             spelling_saved: 0,
             versions_saved: HashMap::new(),
@@ -1176,6 +1225,15 @@ impl Runtime {
         runtime.settle_scan_key();
         // Releases a source pushed before they were folded into one row. No pass at start reads a
         // row's name: what its source placed, or did not, stays as it is (2026-10-17).
+        // Upgrade existing multi-version episodes without loading every
+        // catalog body into memory at startup.
+        let longer: Vec<_> = runtime.catalog.hot().lazy()
+            .filter(|row| row.hot.longer_episode).filter_map(|row| key_of(&row)).collect();
+        for key in longer {
+            if runtime.order_versions(&key) {
+                runtime.dirty = true;
+            }
+        }
         let folded = runtime.fold_versions(None, &HashSet::new());
         if !folded.is_empty() {
             info!("FEED folded {} row(s) into other releases of their titles", folded.len());
@@ -1191,14 +1249,28 @@ impl Runtime {
         // last save reached it and those read this request (`rows.rs`). The first request's
         // artwork pass looks at every row (`restamp_artwork`): done here, while they are in
         // memory, it reads none of them back from the file.
-        runtime.restamp_artwork();
+        let dropped = runtime.restamp_artwork() | runtime.drop_list_pick_credentials() | runtime.drop_queue_source_credentials();
         if let Some(path) = runtime.state_path.clone() {
             let clean = runtime.catalog.unchanged();
             runtime.catalog.attach(&path, key_of, clean);
         }
-        if runtime.migrate_list_guids() {
-            // Commit newly minted UUIDs before any client can observe them.
+        // load_state has imported or set aside legacy files. A database first
+        // created by the save below cannot contain earlier writers' pages.
+        let cleanup_path = runtime.state_path.clone().filter(|path| path.is_file());
+        if dropped {
+            if let Some(path) = &cleanup_path {
+                store::require_credential_cleanup(path)?;
+            }
+        }
+        // Persist both the UUIDs and the sanitized rows before accepting any requests.
+        if runtime.migrate_list_guids() || dropped {
             runtime.save_state()?;
+        }
+        if let Some(path) = &cleanup_path {
+            match store::clean_credential_residue(path) {
+                Ok(finished) => runtime.credential_checkpoint_pending = !finished,
+                Err(error) => warning!("STATE credential cleanup for {} will retry on the next start: {error}", path.display()),
+            }
         }
         Ok(runtime)
     }
@@ -1223,7 +1295,8 @@ impl Runtime {
             before = Some(catalog.begin_restore(&path));
             let mut restore = |stored: &str, row: Value| {
                 if let Some(key) = key_of(&row) {
-                    if !artwork::artwork_writes(&row, &key, kept).is_empty() {
+                    // A pick an older build stored with its credential is cleaned by the same pass.
+                    if !artwork::artwork_writes(&row, &key, kept).is_empty() || !artwork::picked_with_credentials(&row).is_empty() {
                         catalog.mark_touched(&key);
                     }
                 }
@@ -1251,7 +1324,7 @@ impl Runtime {
                 let source = StateSource::Database(path.clone());
                 self.restore_state(state, &source, streamed)?;
                 self.spelling_saved = self.spelling_serial;
-                self.versions_saved = self.versions().into_iter().collect();
+                self.remember_versions();
                 return Ok(());
             }
             store::Saved::Legacy(bytes) => (bytes, StateSource::Legacy(origin.clone())),
@@ -1300,7 +1373,7 @@ impl Runtime {
             .and_then(|document| migrate_legacy_state(&path, &origin, document, |_| Ok(())))?;
         self.store_cache = cache;
         self.spelling_saved = self.spelling_serial;
-        self.versions_saved = self.versions().into_iter().collect();
+        self.remember_versions();
         info!("state file {} imported into {}", origin.display(), path.display());
         Ok(())
     }
@@ -1809,6 +1882,9 @@ impl Runtime {
             if let Some(names) = state.get("collectionGuids").and_then(Value::as_object) {
                 self.collection_guids = names.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
             }
+            if let Some(curated) = state.get("curated").and_then(Value::as_object) {
+                self.curated = curated.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+            }
             for (name, set) in [
                 ("hiddenContinue", &mut self.hidden_continue),
                 ("viewedInSession", &mut self.viewed_in_session),
@@ -2036,6 +2112,36 @@ impl Runtime {
         }
     }
 
+    fn remember_versions(&mut self) {
+        self.deleted.value.appended = Some(Vec::new());
+        self.retired_saved = self.retired_keys.len();
+        self.versions_saved = self.versions().into_iter().collect();
+    }
+
+    // One release folded into another adds one key to each of two histories
+    // of over 76,000 keys. Keep the existing on-disk order and append only
+    // the new keys. Restoring a deleted row needs the full set diff. Retired keys are
+    // append-only. Nothing gets written until the entire snapshot is queued.
+    fn append_history(&mut self) -> store::Delta {
+        let mut changes = store::Delta::default();
+        if let Some(tail) = self.deleted.appended.as_ref().filter(|_| self.saving("deleted")) {
+            let previous = self.deleted.numbers.len() + self.deleted.others.len() - tail.len();
+            if let Some(delta) = self.store_cache.append_array("deleted", previous, tail.iter().cloned().map(Value::String)) {
+                changes.extend(delta);
+                self.versions_saved.insert("deleted", self.deleted.version());
+            }
+        }
+        if self.saving("retiredKeys") {
+            if let Some(tail) = self.retired_keys.get(self.retired_saved..) {
+                if let Some(delta) = self.store_cache.append_array("retiredKeys", self.retired_saved, tail.iter().copied().map(Value::from)) {
+                    changes.extend(delta);
+                    self.versions_saved.insert("retiredKeys", self.retired_keys.version());
+                }
+            }
+        }
+        changes
+    }
+
     /// The state as the file will hold it, taken under the runtime lock; writing it is
     /// `write_snapshot`'s, which needs no lock but the file's own.
     fn snapshot_state(&mut self) -> Result<Option<StateSnapshot>, String> {
@@ -2051,13 +2157,14 @@ impl Runtime {
             return Ok(None);
         };
         self.restamp_artwork();
+        let history = self.append_history();
         let mut state = self.state_document(false);
         self.dirty = false;
         // The vocabulary only when it was replaced since the last snapshot.
         let mut separate = vec!["items", "feedHeld", "accountViews", "uploads"];
         // A `Versioned` field the database holds as it is now is left out (`state_document`).
         separate.extend(self.versions().into_iter().filter(|(name, _)| !self.saving(name)).map(|(name, _)| name));
-        self.versions_saved = self.versions().into_iter().collect();
+        self.remember_versions();
         if self.spelling_serial == self.spelling_saved {
             separate.push("spelling");
         } else if let Some(object) = state.as_object_mut() {
@@ -2071,6 +2178,7 @@ impl Runtime {
             Some(document) => self.store_cache.diff(document, &separate),
             None => return Err("state is not a document".to_string()),
         };
+        delta.extend(history);
         let held_changes = std::mem::take(&mut self.feed_held_changed);
         let held = &self.feed_held;
         delta.extend(self.store_cache.diff_members(
@@ -2211,7 +2319,7 @@ impl Runtime {
             // counter re-derived from the surviving rows hands a deleted list's id out
             // again, and one not kept at all restarts `playlistItemID` at 1 beside the
             // restored items that already hold it.
-            "queues": self.queues.values().map(|queue| json!({"id":queue.id,"version":queue.version,"selected":queue.selected,"items":queue.items.iter().map(|item| json!({"id":item.id,"ratingKey":item.rating_key,"added":item.added,"media":item.media.as_ref().map(QueueMedia::to_value)})).collect::<Vec<_>>(),"source":queue.source,"natural":queue.natural,"shuffled":queue.shuffled,"lastAdded":queue.last_added,"client":queue.client,"playlistId":queue.playlist_id,"playlistTitle":queue.playlist_title,"mainKey":queue.main_key,"deselected":queue.deselected})).collect::<Vec<_>>(),
+            "queues": self.queues.values().map(|queue| json!({"id":queue.id,"version":queue.version,"selected":queue.selected,"items":queue.items.iter().map(|item| json!({"id":item.id,"ratingKey":item.rating_key,"added":item.added,"media":item.media.as_ref().map(QueueMedia::to_value)})).collect::<Vec<_>>(),"source":kept_queue_source(&queue.source),"natural":queue.natural,"shuffled":queue.shuffled,"lastAdded":queue.last_added,"client":queue.client,"playlistId":queue.playlist_id,"playlistTitle":queue.playlist_title,"mainKey":queue.main_key,"deselected":queue.deselected})).collect::<Vec<_>>(),
             "nextQueue": self.next_queue,
             "nextQueueItem": self.next_queue_item,
             "nextPlaylist": self.next_playlist,
@@ -2264,6 +2372,7 @@ impl Runtime {
             // A snapshot diffs it by key instead (`diff_members`).
             ("feedHeld", if full { json!(self.feed_held) } else { Value::Null }),
             ("collectionGuids", json!(self.collection_guids.iter().map(|(k, v)| (k.clone(), v.clone())).collect::<Map<String, Value>>())),
+            ("curated", json!(self.curated)),
             ("hiddenContinue", json!(self.hidden_continue.iter().collect::<Vec<_>>())),
             ("viewedInSession", json!(self.viewed_in_session.iter().collect::<Vec<_>>())),
             ("accountSets", self.account_sets_document()),
@@ -5178,6 +5287,15 @@ impl Runtime {
         activity
     }
 
+    /// A refresh's frames, a show's and a season's cascading (cycle 15).
+    fn notify_refresh(&mut self, key: &str) {
+        match self.catalog.get(key).and_then(|row| row.get("type")).and_then(Value::as_str) {
+            Some("show") => self.notify_show_cascade(key),
+            Some("season") => self.notify_season_cascade(key),
+            _ => self.notify_refreshed(key),
+        }
+    }
+
     /// The seven-frame sequence a real PMS pushes for a metadata refresh,
     /// measured verbatim: timeline(3, queued), activity started, activity
     /// updated (49), timeline(3, processing), timeline(4, loading), activity
@@ -6818,16 +6936,15 @@ impl Runtime {
                 .map(|media| json!(media.len()))
                 .unwrap_or(Value::Null);
         }
-        if bare == "mediaBitrate" {
-            return target
-                .and_then(|target| target.get("Media"))
-                .and_then(Field::as_array)
-                .into_iter()
-                .flatten()
-                .filter_map(|media| media.get("bitrate").and_then(Value::as_f64))
-                .max_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal))
-                .map(|value| json!(value))
-                .unwrap_or(Value::Null);
+        if let Some((_, kept)) = crate::hotrow::MEDIA_SORTS.iter().find(|(sort, _)| *sort == bare) {
+            // A catalog row's key is its hot row's; a row built for the answer reads its Media.
+            return match target {
+                Some(target) => match target.get(kept) {
+                    Some(key) => key.to_value(),
+                    None => crate::hotrow::media_sort_key(target.get("Media").and_then(Field::as_array), bare),
+                },
+                None => Value::Null,
+            };
         }
         if bare == "mediaSize" {
             return target
@@ -6871,31 +6988,6 @@ impl Runtime {
             return target
                 .and_then(|value| value.get("addedAt"))
                 .map(Field::to_value)
-                .unwrap_or(Value::Null);
-        }
-        if bare == "duration" {
-            // Cycle 41 closed cycle 19's differentiating-fixture gap: the sort reads the
-            // primary Media's `duration`, as the filter does, not the metadata row's own --
-            // the two disagree on a real library -- and a Media without one sorts below
-            // every populated value. Which version a multi-Media row sorts by is a
-            // separate axis no reference witnessed.
-            return target
-                .and_then(|target| target.get("Media"))
-                .and_then(Field::as_array)
-                .and_then(|media| media.first())
-                .and_then(|media| media.get("duration"))
-                .cloned()
-                .unwrap_or(Value::Null);
-        }
-        if bare == "mediaHeight" {
-            return target
-                .and_then(|target| target.get("Media"))
-                .and_then(Field::as_array)
-                .into_iter()
-                .flatten()
-                .filter_map(|media| media.get("height").and_then(Value::as_i64))
-                .max()
-                .map(|height| json!(height))
                 .unwrap_or(Value::Null);
         }
         target
@@ -8534,7 +8626,9 @@ impl Runtime {
             let response = self.unauthorized_route(&path, request);
             self.refused_for_token = true;
             // An unclaimed claim needs no token: what refused it is where it came from.
-            let why = if path == "/myplex/claim" && !self.gated() {
+            let why = if path == "/myplex/claim" && !self.gated() && !feed::feed_token_given(request) {
+                "with REX_FEED_TOKEN set a claim needs it as Authorization: Bearer <it>; or start rex with the code in REX_CLAIM"
+            } else if path == "/myplex/claim" && !self.gated() {
                 "a claim is taken only from this machine or its home network, addressed by rex's LAN IP (not a host name or a proxy)"
             } else if !self.gated() {
                 "not claimed yet: rex serves the Plex apps once it is claimed (docs/setup.md step 5)"
@@ -8866,8 +8960,11 @@ impl Runtime {
                 Response::error(400, "rex: bad request")
             }
             ("GET" | "HEAD", "/system/proxy") => Response::error(400, "rex: bad request"),
+            // A soft subtitle's stream (`universal::serve_subtitles`); anything else the measured 400.
             ("GET" | "HEAD", "/video/:/transcode/universal/subtitles") => {
-                Response::error(400, "rex: bad request")
+                let segments = ["video", ":", "transcode", "universal", "subtitles"];
+                self.route_universal(&segments, &query, request)
+                    .unwrap_or_else(|| Response::error(400, "rex: bad request"))
             }
             // `OPTIONS` too: see `options_routed`.
             ("GET" | "HEAD" | "OPTIONS", "/photo/:/transcode") => {
@@ -9066,10 +9163,10 @@ impl Runtime {
                 self.route_timeline(&query, &request.headers)
             }
             ("GET" | "HEAD" | "PUT" | "POST" | "DELETE" | "OPTIONS", "/:/scrobble") => {
-                self.route_scrobble(&query, true)
+                self.route_scrobble(&query, &request.headers, true)
             }
             ("GET" | "HEAD" | "PUT" | "POST" | "DELETE" | "OPTIONS", "/:/unscrobble") => {
-                self.route_scrobble(&query, false)
+                self.route_scrobble(&query, &request.headers, false)
             }
             ("GET" | "HEAD" | "PUT" | "POST" | "DELETE" | "OPTIONS", "/:/rate") => {
                 self.route_rate(&query)
@@ -9089,9 +9186,7 @@ impl Runtime {
                     self.route_decision(&query, &request.headers)
                 }
             }
-            ("GET" | "HEAD", "/subtitles/:/transcode/universal/start") => {
-                Response::error(400, "rex: bad request")
-            }
+            ("GET" | "HEAD", "/subtitles/:/transcode/universal/start") => self.direct_subtitles(&query, request),
             ("GET" | "HEAD", "/hubs") => self.route_hubs(&query),
             ("GET" | "HEAD", "/hubs/search") => {
                 // Cycle 54/55: a `sectionId` that parses as an int32 and names no
@@ -9183,13 +9278,16 @@ impl Runtime {
         // rex's own claim state, and a new claim for one plex.tv refuses the token of: what an
         // app on rex's own networks asks with no token, since the refused claim's lists none.
         if path == "/rex/claim" || (path == "/myplex/claim" && self.claim_refused()) {
-            return self.local_request(request);
+            return self.local_request(request) && feed::feed_token_given(request);
         }
         // An unclaimed server serves no client, only its claim (2026-10-19): with no claim it
         // has no token to ask Plex's agent with, so nothing it could show would have a name.
         // `--assert-claimed` is the suites' stand-in and keeps the unclaimed PMS's gate.
         if !self.gated() {
-            return (self.assert_claimed || path == "/myplex/claim") && self.local_request(request);
+            // Where the feed wants a token, a peer's address says nothing here either, and `Host` is
+            // the peer's own word: a stranger could claim it first.
+            let claiming = path == "/myplex/claim";
+            return (self.assert_claimed || claiming) && self.local_request(request) && (!claiming || feed::feed_token_given(request));
         }
         request_token(request, query).is_some_and(|value| self.token_admitted(value))
     }
@@ -11270,7 +11368,7 @@ impl Runtime {
     /// its season's and show's own counter, and unscrobbling a season or show
     /// removes its own.  Cycle 21: a COLLECTION's scrobble is a 200 that changes
     /// nothing, its unscrobble clears; a playlist counts both halves.
-    fn route_scrobble(&mut self, query: &HashMap<String, String>, watched: bool) -> Response {
+    fn route_scrobble(&mut self, query: &HashMap<String, String>, headers: &HashMap<String,String>, watched: bool) -> Response {
         let key = match self.keyed_row(query, None, false, false, false, false) {
             Ok(Some(key)) => key,
             Ok(None) => return Response::error(404, "rex: no such item"),
@@ -11284,6 +11382,11 @@ impl Runtime {
             _ => 1,
         };
         self.scrobble_key(&key, watched, Some(1));
+        if extensions::configured() {
+            let session = sessions::plex_value(query, headers, "X-Plex-Session-Identifier")
+                .or_else(|| sessions::plex_value(query, headers, "X-Plex-Client-Identifier")).unwrap_or_default();
+            extensions::marked(self, key.clone(), &session, watched);
+        }
         info!(
             "{} {key} -> {changed} leaf row(s)",
             if watched { "SCROBBLE" } else { "UNSCROBBLE" }
@@ -11862,6 +11965,24 @@ impl Runtime {
         if query.contains_key(downloads::DOWNLOAD_MARK) {
             self.download_plan = converting.clone();
         }
+        if !query.contains_key(downloads::DOWNLOAD_MARK) {
+            // Conversion refusals return before admission. For playable decisions
+            // report the same admission result that determines the HTTP status.
+            let denied = if refusal.is_none() || converting.is_some() {
+                let bitrate = converting.as_ref().map_or_else(
+                    || selected_for_engine.get("bitrate").and_then(Value::as_i64).unwrap_or(0),
+                    |plan| plan.bitrate(),
+                );
+                self.check_stream_admission(query, headers, self.playback_lan(headers), bitrate).err()
+            } else {
+                None
+            };
+            self.explain_decision(query, headers, &key, &media_rows, media_index, &selected_for_engine,
+                &profile_name, refusal.as_deref(), converting.as_ref(), capped, denied);
+            if let Some(error) = denied {
+                return Response::error(503, error.reason());
+            }
+        }
         if let Some(refusal) = refusal.clone().filter(|_| converting.is_none()) {
             fields.insert("directPlayDecisionCode".to_string(), json!(3000));
             fields.insert("directPlayDecisionText".to_string(), json!(refusal));
@@ -11900,15 +12021,6 @@ impl Runtime {
                 query.get("path").map_or("", String::as_str)
             );
             return Response::json(200, self.container(fields, false));
-        }
-        if !query.contains_key(downloads::DOWNLOAD_MARK) {
-            let bitrate = converting.as_ref().map_or_else(
-                || selected_for_engine.get("bitrate").and_then(Value::as_i64).unwrap_or(0),
-                |plan| plan.bitrate(),
-            );
-            if let Err(error) = self.check_stream_admission(query, headers, self.playback_lan(headers), bitrate) {
-                return Response::error(503, error.reason());
-            }
         }
         self.decided_sessions.insert((sessions::account_session_id(self.viewer.id, &session), key.clone()));
         fields.insert("resourceSession".to_string(), json!(session));
@@ -13485,6 +13597,21 @@ impl Runtime {
         Response::json(200, self.container(fields, true))
     }
 
+    /// Card 859's cleanup of queues a build before it saved: each source's credential dropped
+    /// (`kept_queue_source`), so a start rewrites the state file without it.
+    fn drop_queue_source_credentials(&mut self) -> bool {
+        let mut dropped = false;
+        for queue in self.queues.values_mut() {
+            let kept = kept_queue_source(&queue.source);
+            if kept != queue.source {
+                queue.source = kept;
+                dropped = true;
+            }
+        }
+        self.dirty |= dropped;
+        dropped
+    }
+
     /// Whether a `server://` uri names a machine that is not this one.
     fn foreign_uri(&self, uri: &str) -> bool {
         let decoded = percent_decode(uri);
@@ -13702,7 +13829,8 @@ impl Runtime {
                     }
                     mediainfo::project_chapters(row, &mut value, query.get("includeChapters")
                         .is_some_and(|value| is_true_option(value)));
-                    if row.get("Media").and_then(Value::as_array).is_some_and(|media| media.iter().any(|media| media.get("_analysis").is_some())) {
+                    if row.get("Media").and_then(Value::as_array).is_some_and(|media| media.iter().any(|media| media.get("_analysis").is_some()))
+                        || row.get(extension_media::FIELD).is_some() {
                         self.project_analysis(row, &mut value, query.get("includeMarkers")
                             .is_some_and(|value| is_true_option(value)));
                     }
@@ -14361,6 +14489,9 @@ impl Runtime {
             .split('/')
             .filter(|segment| !segment.is_empty())
             .collect::<Vec<_>>();
+        if let ["rex", "segments", key, part, audio] = segments.as_slice() {
+            return self.timed_segments(request, key, part, audio);
+        }
         if path == "/rex/analysis" {
             if !self.viewer.is_owner() { return Response::error(403, "rex: the owner's route"); }
             if matches!(request.method.as_str(), "GET" | "HEAD") {
@@ -19981,6 +20112,11 @@ impl Runtime {
                     // version and bare, ranged and HEAD alike, marked a local asset.
                     None if stored.starts_with("https://") || stored.starts_with("http://") => {
                         self.pending_image = Some(stored.to_string());
+                        let show = artwork::agent_id(row).filter(|(kind, _)| tail[0] == "theme" && *kind == "show");
+                        match (show, self.plex.clone()) {
+                            (Some((_, id)), Some(plex)) => self.pending_theme = Some((plex, self.row_language(row), id.to_string())),
+                            _ => self.pending_image_row = Some((key.to_string(), artwork::agent_urls(row))),
+                        }
                         let mut response = Response::bytes(200, if tail[0] == "theme" { "audio/mpeg3" } else { "image/jpeg" });
                         for (name, value) in [("X-Plex-Local-Asset", "1"), ("Cache-Control", "no-cache"), ("Accept-Ranges", "bytes"), (TYPED_MARK, "1")] {
                             response.headers.push((name.to_string(), value.to_string()));
@@ -20143,10 +20279,11 @@ impl Runtime {
                         // episodes inside its own activity, a show nests each
                         // season's block; a leaf is the seven-frame form.
                         let title = row.get("title").map_or_else(|| "None".to_string(), string_value);
-                        match kind.as_str() {
-                            "show" => self.notify_show_cascade(key),
-                            "season" => self.notify_season_cascade(key),
-                            _ => self.notify_refreshed(key),
+                        // Asked of Plex's agent, the frames wait for its answers (`ask_agent_again`).
+                        if self.plex.is_some() && artwork::agent_id(row).is_some() {
+                            self.pending_agent_artwork.push(key.to_string());
+                        } else {
+                            self.notify_refresh(key);
                         }
                         if matches!(kind.as_str(), "show" | "season") {
                             info!("REFRESH {key} ({title}) -- cascaded");
@@ -20433,29 +20570,23 @@ impl Runtime {
     /// back to the agent's row the person picked and the row is described from that -- not
     /// from a fresh search, which is the thing that got it wrong in the first place. An
     /// episode takes its own row by its season and episode under the picked show.
-    fn identify_guid(&mut self, key: &str, guid: &str, season: Option<Value>, episode: Option<Value>) {
-        let (Some(_), Some((kind, picked))) = (self.plex.as_ref(), self.match_candidates.get(guid).cloned()) else {
+    fn identify_guid(&mut self, key: &str, guid: &str, mut season: Option<Value>, mut episode: Option<Value>) {
+        let (Some(plex), Some((kind, mut picked))) = (self.plex.clone(), self.match_candidates.get(guid).cloned()) else {
             return;
         };
         let Some(row) = self.catalog.get(key).cloned() else {
             return;
         };
+        let language = self.row_language(&row);
+        for title in [Some(&mut picked), season.as_mut(), episode.as_mut()].into_iter().flatten() {
+            plex.newer_description(&language, title);
+        }
         let show = kind == "show";
         let numbers = row.get("parentIndex").and_then(Value::as_i64).zip(row.get("index").and_then(Value::as_i64)).filter(|_| show);
         if let Some(object) = self.catalog.get_mut(key).and_then(Value::as_object_mut) {
             metadata::describe(object, &picked, season.as_ref(), episode.as_ref(), show, numbers);
         }
         self.pending_auto_collections |= !show;
-        // `rating` is the CRITIC score (the 1.42.2 reference: 743 of 1,538 matched movies carry
-        // one, each beside a critic `ratingImage`); the agent's audience score is not one.
-        if let Some(object) = self.catalog.get_mut(key).and_then(Value::as_object_mut) {
-            if matches!(
-                object.get("type").and_then(Value::as_str),
-                Some("movie" | "show" | "episode")
-            ) {
-                object.shift_remove("rating");
-            }
-        }
         // The agent supplies tag names and no ids; without them the row keeps its detail
         // page and disappears from every secondary filter.
         if let Some(row) = self.catalog.get_mut(key) {
@@ -20520,9 +20651,24 @@ impl Runtime {
     /// numbers four seasons of twenty where Plex lists eight of ten: by number its S2E1 would be
     /// Plex's S2E1, another episode, so those rows stay as they were until their source sends ids.
     fn identify_show_children(&mut self, key: &str, guid: &str, tree: &Value) {
-        let (Some(tree), Some((_, picked))) = (tree.as_object(), self.match_candidates.get(guid).cloned()) else {
+        let (Some(mut tree), Some((_, mut picked))) = (tree.as_object().cloned(), self.match_candidates.get(guid).cloned()) else {
             return;
         };
+        // The artwork the agent names now, as `identify_guid` gives the show: the children listing
+        // can be older than an item answer `title_now` kept.
+        if let (Some(plex), Some(show)) = (self.plex.clone(), self.catalog.get(key)) {
+            let language = self.row_language(show);
+            plex.newer_description(&language, &mut picked);
+            for entry in tree.values_mut() {
+                if let Some(season) = entry.get_mut("season") {
+                    plex.newer_description(&language, season);
+                }
+                if let Some(rows) = entry.get_mut("episodes").and_then(Value::as_object_mut) {
+                    rows.values_mut().for_each(|row| plex.newer_description(&language, row));
+                }
+            }
+        }
+        let tree = &tree;
         let leaves = self.leaves(key);
         let tmdb_episode = |leaf: &Value| {
             scan::placed_tmdb_episode(leaf.get("_placed").or_else(|| leaf.pointer("/Media/0/_placed")))
@@ -21096,6 +21242,7 @@ impl Runtime {
             }
             None => {
                 self.pending_image = Some(url);
+                self.pending_image_row = Some((key.to_string(), artwork::agent_urls(row)));
                 Response::bytes(200, "image/jpeg")
             }
         };
@@ -22726,7 +22873,7 @@ impl Runtime {
             // People open :32400/web out of habit; rex has no web app, so say where to go.
             if matches!(segments, [] | ["index.html"]) {
                 let mut response = Response::bytes(200, "text/html; charset=utf-8");
-                response.body = web_landing(self.claimed()).into_bytes();
+                response.body = web_landing(self.claimed(), self.private_port, feed::feed_token().is_some()).into_bytes();
                 return response;
             }
             return Response::error(404, "rex: not found");
@@ -22774,16 +22921,17 @@ impl Runtime {
 }
 
 /// The page `/web` answers when rex has no `--web-root`: rex ships no web app of its own.
-fn web_landing(claimed: bool) -> String {
+fn web_landing(claimed: bool, port: u16, feed_token_required: bool) -> String {
     let next = if claimed {
         "<p>This rex is claimed. Open it in a Plex app signed in to an account it is shared with, or in a \
          browser at <a href=\"https://app.plex.tv\">app.plex.tv</a> once rex has an HTTPS address \
-         (rex-direct, docs/setup.md step 7).</p>"
+         (rex-direct, docs/setup.md step 7).</p>".to_string()
     } else {
-        "<p>This rex is not claimed yet, so no Plex app can use it. Copy a code from \
+        let header = if feed_token_required { r#" -H "Authorization: Bearer $REX_FEED_TOKEN""# } else { "" };
+        format!("<p>This rex is not claimed yet, so no Plex app can use it. Copy a code from \
          <a href=\"https://www.plex.tv/claim\">plex.tv/claim</a> and send it from this network:</p>\
-         <pre>curl -X POST \"http://&lt;rex's LAN IP&gt;:32400/myplex/claim?token=&lt;code&gt;\"</pre>\
-         <p>Step by step: docs/setup.md step 5.</p>"
+         <pre>curl -X POST{header} \"http://&lt;rex's LAN IP&gt;:{port}/myplex/claim?token=&lt;code&gt;\"</pre>\
+         <p>Step by step: docs/setup.md step 5.</p>")
     };
     format!(
         "<!doctype html><html lang=en><head><meta charset=utf-8>\
@@ -23452,6 +23600,20 @@ fn placeholder_machine(machine: &str) -> bool {
     matches!(machine.trim_matches('0'), "" | "1")
 }
 
+/// A public IPv4 on the server itself. In particular plex.tv refuses an entire
+/// device PUT containing a shared (100.64/10) address.
+fn public_v4(address: &str) -> Option<std::net::Ipv4Addr> {
+    let ip = address.parse::<std::net::Ipv4Addr>().ok()?;
+    let [a, b, c, _] = ip.octets();
+    if ip.is_private() || ip.is_loopback() || ip.is_link_local() || ip.is_documentation()
+        || matches!((a, b, c), (0 | 224..=255, _, _) | (100, 64..=127, _) | (192, 0, 0)
+            | (192, 88, 99) | (198, 18..=19, _))
+    {
+        return None;
+    }
+    Some(ip)
+}
+
 /// The LAN connection rex announces of itself: the bound address, or the routeable interface
 /// when it binds every one. None but a private address: not loopback, which no other device
 /// reaches, nor a public or VPN one a default route through a tunnel picks.
@@ -23718,10 +23880,10 @@ const RELEASE_FREE_MEMORY_ROWS: usize = 1000;
 fn start_state_saver(runtime: SharedRuntime) {
     // A transcoder needs the orderly stop too, state file or none: its FFmpegs are stopped on
     // the way out (`Transcoder::stop_all`).
-    let enabled = runtime
-        .lock()
-        .map(|runtime| runtime.state_path.is_some() || runtime.transcoder.is_some())
-        .unwrap_or(false);
+    let (enabled, mut checkpoint_path) = runtime.lock().map(|runtime| (
+        runtime.state_path.is_some() || runtime.transcoder.is_some(),
+        runtime.state_path.clone().filter(|_| runtime.credential_checkpoint_pending),
+    )).unwrap_or_default();
     if !enabled {
         return;
     }
@@ -23732,9 +23894,20 @@ fn start_state_saver(runtime: SharedRuntime) {
         // saved two seconds after the first request that dirtied the state.
         let interval = std::time::Duration::from_secs(2);
         let mut dirty_since: Option<std::time::Instant> = None;
+        let mut last_checkpoint = std::time::Instant::now();
         loop {
             thread::sleep(std::time::Duration::from_millis(100));
             let terminate = TERMINATE.load(std::sync::atomic::Ordering::SeqCst);
+            if let Some(path) = checkpoint_path.as_deref().filter(|_| {
+                !terminate && last_checkpoint.elapsed() >= std::time::Duration::from_secs(5)
+            }) {
+                match store::finish_credential_checkpoint(path) {
+                    Ok(true) => checkpoint_path = None,
+                    Ok(false) => (),
+                    Err(error) => warning!("STATE could not finish the pending credential cleanup: {error}"),
+                }
+                last_checkpoint = std::time::Instant::now();
+            }
             let mut guard = runtime
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -23924,12 +24097,14 @@ pub fn serve(options: RuntimeOptions) -> Result<(), String> {
     // A real PMS announces `http://<ip>:<port>` for its own addresses unasked
     // (`pms_announce_connections_s1422.json`); every setup used to type rex's LAN IP here.
     // Read again at each announce (`plextv::announce`): a start before DHCP has an address.
-    let lan = !placeholder_machine(&announced) && lan_url(&host, "192.168.0.1", port).is_some();
-    if lan {
-        plextv::announce_lan(&host, port);
+    let direct = rexdirect::RexDirect::configured(&announced, &friendly, announce.clone(), port, &catalog_path, Arc::clone(&certificates));
+    let automatic = !placeholder_machine(&announced)
+        && (lan_url(&host, "192.168.0.1", port).is_some() || (direct.is_some() && public_v4(&host).is_some()));
+    if automatic {
+        plextv::announce_interface(&host, port, direct.as_ref().map(|d| d.port));
     }
     let explicit_announce = announce.is_some();
-    if let Some(url) = announce.clone().or_else(|| lan.then(String::new)) {
+    if let Some(url) = announce.clone().or_else(|| automatic.then(String::new)) {
         *plextv
             .beat
             .lock()
@@ -23940,8 +24115,7 @@ pub fn serve(options: RuntimeOptions) -> Result<(), String> {
         });
     }
     // Before the port opens, so its first TLS client already gets the rex-direct certificate.
-    let direct = rexdirect::RexDirect::configured(&announced, &friendly, announce.clone(), port, &catalog_path, Arc::clone(&certificates));
-    let heartbeat = announce.is_some() || lan || direct.is_some();
+    let heartbeat = announce.is_some() || automatic || direct.is_some();
     let tls_config = (certificates.base.is_some() || direct.is_some())
         .then(|| Arc::new(tls_config(Arc::clone(&certificates))));
     if let Some(direct) = direct {
@@ -23990,6 +24164,9 @@ pub fn serve(options: RuntimeOptions) -> Result<(), String> {
             "OFF -- unclaimed: no client is served until the claim, taken only from this machine and its private networks (allowedNetworks)"
         }
     );
+    if feed::feed_token().is_some() {
+        info!("source API: takes only sources that send REX_FEED_TOKEN");
+    }
     // The LAN address, not the host name: the unclaimed gate refuses a claim addressed by name.
     info!(
         "rex on {}  machine={machine}  items={items}  parts={part_mode}",
@@ -24049,8 +24226,25 @@ pub fn serve(options: RuntimeOptions) -> Result<(), String> {
         let (runtime, tls_config) = (Arc::clone(&runtime), tls_config.clone());
         let _ = thread::Builder::new().name("accept-ipv6".to_string()).spawn(move || accept(listener6, runtime, tls_config));
     }
+    // Only a start with no claim: a claimed one's variable holds the code that claimed it. Off
+    // this thread, so a slow plex.tv holds up no connection.
+    let code = std::env::var("REX_CLAIM").map(|code| code.trim().to_string()).unwrap_or_default();
+    if !claim.claimed() && !code.is_empty() {
+        let runtime = Arc::clone(&runtime);
+        let _ = thread::Builder::new().name("rex-claim".to_string()).spawn(move || plextv::claim_on_start(&runtime, &code));
+    }
     accept(listener, runtime, tls_config);
     Ok(())
+}
+
+/// Socket options every accepted client connection gets before it is served.
+fn prepare_accepted(stream: &TcpStream) {
+    // Sequential DASH range requests must not wait for delayed ACKs.
+    let _ = stream.set_nodelay(true);
+    // PMS drops an incomplete request twenty seconds after its
+    // first byte.  The timeout is per socket read, so the
+    // already received prefix starts that measured window.
+    let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(20)));
 }
 
 /// Serve every connection `listener` accepts, each on a thread of its own.
@@ -24058,12 +24252,9 @@ fn accept(listener: TcpListener, runtime: SharedRuntime, tls_config: Option<Arc<
     for stream in listener.incoming() {
         match stream {
             Ok(stream) => {
+                prepare_accepted(&stream);
                 let shared = Arc::clone(&runtime);
                 let tls_config = tls_config.clone();
-                // PMS drops an incomplete request twenty seconds after its
-                // first byte.  The timeout is per socket read, so the
-                // already received prefix starts that measured window.
-                let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(20)));
                 let peer = stream
                     .peer_addr()
                     .map(|address| address.to_string())
@@ -24440,6 +24631,34 @@ fn handle_connection<S: Read + Write + PollRead>(
         // take the normal PMS route/authentication path, including its wire envelope.
         let source_peer = CONNECTION.with(std::cell::Cell::get)
             .is_none_or(|(peer, _)| feed::source_peer(peer));
+        // The extension API (`extensions.rs`): private peers only and its own bearer grants, never
+        // the owner's token or the feed's; anyone else takes the ordinary PMS path below.
+        if source_peer && request_path.starts_with("/rex/extensions/") {
+            let keep = request.version == "HTTP/1.1"
+                && request
+                    .headers
+                    .get("connection")
+                    .is_none_or(|value| !value.eq_ignore_ascii_case("close"))
+                && !close_after_body;
+            let response = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                extensions::handle(&runtime, &request, &request_path)
+            }))
+            .unwrap_or_else(|_| {
+                error!("extension handler failed for {} {}", request.method, request_path);
+                Response::json(500, json!({"error": "internal error"}))
+            });
+            info!("EXTENSIONS {} {} -> {}", request.method, request_path, response.status);
+            if request.method == "HEAD" {
+                wire::write_enveloped_head(&mut stream, &response, &wire::Wire::bare(), keep, Some(response.body.len() as u64))?;
+            } else {
+                write_response(&mut stream, &response, keep)?;
+            }
+            served_any = true;
+            if !keep {
+                return Ok(());
+            }
+            continue;
+        }
         if source_peer && (request_path.starts_with("/rex/feed/") || request_path == "/rex/sources" || request_path.starts_with("/rex/sources/")) {
             let keep = request.version == "HTTP/1.1"
                 && request
@@ -24592,6 +24811,7 @@ fn handle_connection<S: Read + Write + PollRead>(
             .is_some_and(String::is_empty);
         let mut part_plan = None;
         let mut stream_plan: Option<universal::StreamPlan> = None;
+        let mut subtitle_stream: Option<universal::SubtitleStream> = None;
         let mut dash_start: Option<universal::DashStart> = None;
         let mut download = None;
         let mut segment_read = None;
@@ -24610,9 +24830,12 @@ fn handle_connection<S: Read + Write + PollRead>(
             guard.pending_segment = None;
             guard.pending_dash_start = None;
             guard.pending_stream = None;
+            guard.pending_subtitles = None;
             guard.pending_download = None;
             guard.pending_artifact = None;
             guard.pending_image = None;
+            guard.pending_image_row = None;
+            guard.pending_theme = None;
             guard.pending_ultrablur = None;
             guard.pending_claim = None;
             guard.pending_subtitle_read = None;
@@ -24677,6 +24900,7 @@ fn handle_connection<S: Read + Write + PollRead>(
             let segment = guard.pending_segment.take();
             dash_start = guard.pending_dash_start.take();
             stream_plan = guard.pending_stream.take();
+            subtitle_stream = guard.pending_subtitles.take();
             download = guard.pending_download.take();
             // A source's own artwork (`source://<name>/<path>`, only ever from what it pushed)
             // is fetched from the source with its login; any other url from public hosts only.
@@ -24702,6 +24926,12 @@ fn handle_connection<S: Read + Write + PollRead>(
                 .map(|transcoder| (transcoder.ffmpeg().to_path_buf(), plextv::claim_path(&guard.catalog_path).with_file_name("")));
             let claim = guard.pending_claim.take();
             let artifact = guard.pending_artifact.take().map(|(artifact, seek, kind)| (Arc::clone(&guard.analysis_jobs), artifact, seek, kind));
+            let image_row = guard.pending_image_row.take();
+            let theme = guard.pending_theme.take();
+            let refreshed = std::mem::take(&mut guard.pending_agent_artwork);
+            if !refreshed.is_empty() {
+                artwork::spawn_ask_agent_again(&runtime, refreshed, None);
+            }
             if std::mem::take(&mut guard.pending_auto_collections) {
                 let shared = Arc::clone(&runtime);
                 let _ = thread::Builder::new()
@@ -24771,7 +25001,13 @@ fn handle_connection<S: Read + Write + PollRead>(
             let mut response = match (image, claim) {
                 (_, Some(token)) => plextv::finish_claim(&runtime, &token, &request.target),
                 (Some((url, from_source)), _) if response.status == 200 && response.body.is_empty() && response.doc.is_none() => {
-                    serve_remote_image(response, &url, from_source.as_deref())
+                    let read = |url: &str| Some(serve_remote_image(response.clone(), url, None)).filter(|served| served.status == 200);
+                    let signed = theme.and_then(|(plex, language, id)| plex.theme(&language, &id, read));
+                    let served = signed.unwrap_or_else(|| serve_remote_image(response.clone(), &url, from_source.as_deref()));
+                    if let Some((key, urls)) = image_row.filter(|_| served.status == 404) {
+                        artwork::spawn_ask_agent_again(&runtime, vec![key], Some(urls));
+                    }
+                    served
                 }
                 _ => response,
             };
@@ -24954,6 +25190,24 @@ fn handle_connection<S: Read + Write + PollRead>(
             // A seek's new stream holds the playback's place by now; only the last one frees it.
             if transcoder.for_playback(account, &playback).is_none() {
                 guard.release_stream_admission(account, &playback);
+            }
+            break;
+        }
+        if request_path == "/subtitles/:/transcode/universal/start" && response.status == 200 {
+            wire::write_enveloped_head(&mut stream, &response, &envelope, false, None)?;
+            if request.method == "GET" {
+                let body = subtitles::direct_ass(&response.body);
+                write!(stream, "{:x}\r\n", body.len()).and_then(|_| stream.write_all(&body))
+                    .and_then(|_| stream.write_all(b"\r\n0\r\n\r\n")).and_then(|_| stream.flush()).map_err(|e| e.to_string())?;
+                runtime.lock().unwrap_or_else(PoisonError::into_inner).record_bytes(&owner, body.len() as u64);
+            }
+            break;
+        }
+        if let Some(plan) = subtitle_stream.take().filter(|_| response.status == 200) {
+            let socket = stream.socket();
+            let written = universal::serve_subtitles(&mut stream, &response, plan, &envelope, socket);
+            if let Ok(written) = written {
+                runtime.lock().unwrap_or_else(PoisonError::into_inner).record_bytes(&owner, written);
             }
             break;
         }
@@ -26615,6 +26869,25 @@ fn metadata_keys_from_uri(uri: &str) -> Vec<String> {
     keys
 }
 
+/// A play queue's source as the state file keeps it (card 859). The queue answers its `uri` as
+/// the reference does (`playQueueSourceURI`: the library path with its query, every reserved
+/// byte escaped, or another server's uri verbatim), so a token or password a client put in that
+/// `uri` rode into `rex.db` with the queue and outlived the request. Kept without them: the
+/// userinfo and token-named parameters dropped (`artwork::without_credentials`, the picks'
+/// rule), inside the escaped library path too; every other parameter, and a source that carries
+/// none, byte for byte.
+fn kept_queue_source(source: &str) -> String {
+    if !artwork::carries_credentials(source) {
+        return source.to_string();
+    }
+    for kind in ["library://x/item/", "library://x/directory/"] {
+        if let Some(path) = source.strip_prefix(kind) {
+            return format!("{kind}{}", percent_encode(&artwork::without_credentials(&percent_decode(path))));
+        }
+    }
+    artwork::without_credentials(source)
+}
+
 fn source_uri_for(uri: &str) -> String {
     let decoded = percent_decode(uri);
     let marker = "/com.plexapp.plugins.library";
@@ -27130,6 +27403,132 @@ mod migration_tests {
         let _ = fs::remove_dir_all(&path);
         fs::create_dir_all(&path).unwrap();
         path
+    }
+
+    // Redacted episode rows and the client's out-of-range reports, 2026-12-13.
+    fn versions_fixture() -> Value {
+        serde_json::from_str(include_str!("../../tests/fixtures/episode_versions.json")).unwrap()
+    }
+
+    #[test]
+    fn complete_episode_versions_cover_the_played_offsets() {
+        let dir = work("version-duration");
+        let path = dir.join("catalog.json");
+        let mut data = catalog();
+        let fixture = versions_fixture();
+        data["items"] = fixture["items"].clone();
+        for row in data["items"].as_array_mut().unwrap() {
+            row["_source"] = json!("episodes");
+            for (i, media) in row["Media"].as_array_mut().unwrap().iter_mut().enumerate() {
+                media["_source"] = json!("episodes");
+                media["_sid"] = json!(format!("v{i}"));
+            }
+            row["_sid"] = json!("v0");
+        }
+        fs::write(&path, data.to_string()).unwrap();
+        let runtime = Runtime::load(options(&path, &dir.join("rex.db"))).unwrap();
+        for beat in fixture["timeline"].as_array().unwrap() {
+            let key = beat["ratingKey"].as_str().unwrap();
+            let row = runtime.catalog.get(key).unwrap();
+            let duration = row["duration"].as_i64().unwrap();
+            let offset = beat["time"].as_str().unwrap().parse::<i64>().unwrap();
+            assert!(offset > beat["duration"].as_str().unwrap().parse::<i64>().unwrap());
+            assert!(offset <= duration, "position {offset} exceeds advertised {duration}");
+            assert_eq!(row["duration"], row["Media"][0]["duration"]);
+            assert_eq!(row["_sid"], "v2");
+            assert_eq!(row["Media"].as_array().unwrap().len(), 3);
+        }
+    }
+
+    #[test]
+    fn small_feed_updates_do_not_build_every_version_slot() {
+        let dir = work("version-slots");
+        let path = dir.join("catalog.json");
+        fs::write(&path, catalog().to_string()).unwrap();
+        let mut runtime = Runtime::load(options(&path, &dir.join("rex.db"))).unwrap();
+        let fixture = versions_fixture();
+        for index in 0..4000 {
+            let mut item = fixture["items"][index % 3].clone();
+            item["ratingKey"] = json!(index.to_string());
+            item["_sid"] = json!(index.to_string());
+            item["parentRatingKey"] = json!((5000 + index / 3).to_string());
+            runtime.catalog.add(item);
+        }
+        let _ = runtime.catalog.hot();
+        for keys in [HashSet::new(), HashSet::from(["2".to_string(), "3".to_string()])] {
+            let before = crate::test_alloc::held();
+            crate::test_alloc::reset_peak();
+            let start = std::time::Instant::now();
+            let folded = runtime.fold_versions(Some(&keys), &HashSet::new());
+            let bytes = crate::test_alloc::peak() - before;
+            eprintln!("{} touched: {:?}, {bytes} bytes", keys.len(), start.elapsed());
+            assert!(folded.is_empty());
+            assert!(bytes < 100_000, "{bytes} bytes for {} touched rows", keys.len());
+        }
+    }
+
+    #[test]
+    fn indexed_version_slots_match_a_full_pass_on_recorded_releases() {
+        let episodes: Value = serde_json::from_str(include_str!("../../tests/fixtures/feed/versions_1017.json")).unwrap();
+        let movies: Value = serde_json::from_str(include_str!("../../tests/fixtures/feed/duplicate_releases.json")).unwrap();
+        let rows: Vec<_> = [&episodes, &movies].into_iter().flat_map(|data| data["rows"].as_array().unwrap()).collect();
+        // One touched release per group, including episodes with different guids.
+        let keys = ["161429", "148968", "166114", "156653", "121691"].map(String::from).into_iter().collect();
+        let run = |name, only: Option<&HashSet<String>>| {
+            let dir = work(name);
+            let path = dir.join("catalog.json");
+            fs::write(&path, catalog().to_string()).unwrap();
+            let mut runtime = Runtime::load(options(&path, &dir.join("rex.db"))).unwrap();
+            for row in &rows {
+                runtime.catalog.add((**row).clone());
+            }
+            let folded = runtime.fold_versions(only, &HashSet::new());
+            let survivors: Vec<_> = rows.iter().filter_map(|row| runtime.catalog.get(row["ratingKey"].as_str().unwrap()).cloned()).collect();
+            (folded, survivors)
+        };
+        let full = run("all-version-slots", None);
+        assert!(full.0.len() >= 4);
+        assert_eq!(run("indexed-version-slots", Some(&keys)), full);
+    }
+
+    #[test]
+    fn retiring_a_version_does_not_rebuild_the_key_history() {
+        let dir = work("retire-version");
+        let path = dir.join("catalog.json");
+        let db = dir.join("rex.db");
+        fs::write(&path, catalog().to_string()).unwrap();
+        let mut runtime = Runtime::load(options(&path, &db)).unwrap();
+        for n in 100000..110000 {
+            runtime.deleted.insert(&n.to_string());
+            runtime.retired_keys.push(n);
+        }
+        runtime.save_state().unwrap();
+        runtime.deleted.insert("110000");
+        runtime.retired_keys.push(110000);
+        let before = crate::test_alloc::held();
+        crate::test_alloc::reset_peak();
+        let start = std::time::Instant::now();
+        let snapshot = runtime.snapshot_state().unwrap().unwrap();
+        let bytes = crate::test_alloc::peak() - before;
+        eprintln!("one deletion: {:?}, {bytes} bytes", start.elapsed());
+        write_snapshot(&snapshot).unwrap();
+        assert!(bytes < 300_000, "{bytes} bytes for one new key");
+        runtime.deleted.remove("100001");
+        runtime.retired_keys.push(110000);
+        runtime.save_state().unwrap();
+        drop(runtime);
+        let mut restored = Runtime::load(options(&path, &db)).unwrap();
+        assert!(!restored.deleted.contains("100001"));
+        assert!(restored.deleted.contains("110000"));
+        assert_eq!(&restored.retired_keys[9999..], &[109999, 110000, 110000]);
+        restored.deleted.insert("0123");
+        restored.retired_keys.push(110001);
+        restored.save_state().unwrap();
+        drop(restored);
+        let again = Runtime::load(options(&path, &db)).unwrap();
+        assert!(again.deleted.contains("0123"));
+        assert_eq!(again.retired_keys.len(), 10003);
+        assert_eq!(again.retired_keys.last(), Some(&110001));
     }
 
     #[test]
@@ -30256,7 +30655,7 @@ mod web_landing_tests {
     #[test]
     fn the_landing_page_links_the_guides_and_where_to_ask() {
         for claimed in [false, true] {
-            let page = web_landing(claimed);
+            let page = web_landing(claimed, 32400, false);
             assert!(page.contains("https://notes.debridmediamanager.com/rex/"), "{page}");
             assert!(page.contains("https://discord.com/invite/7u4YjMThXP"), "{page}");
         }
@@ -30284,3 +30683,200 @@ mod ipv6_listener_tests {
     }
 }
 
+#[cfg(test)]
+mod accepted_socket_tests {
+    use super::*;
+
+    /// A player's DASH segments are small sequential range requests on one
+    /// keep-alive connection. With Nagle on, each response's last partial
+    /// segment waits for the client's delayed ACK (up to 40 ms on Linux,
+    /// 200 ms elsewhere) before it leaves, once per request (PR #20).
+    #[test]
+    fn an_accepted_connection_sends_without_waiting_for_delayed_acks() {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let _client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        let (server, _) = listener.accept().unwrap();
+        assert!(!server.nodelay().unwrap(), "a fresh socket already has Nagle off; this proves nothing");
+        prepare_accepted(&server);
+        assert!(server.nodelay().unwrap(), "Nagle is still on for an accepted client connection");
+        assert_eq!(server.read_timeout().unwrap(), Some(std::time::Duration::from_secs(20)));
+    }
+}
+
+/// Card 859: a play queue's source uri (`playQueueSourceURI`) is kept in the state file, so a
+/// credential a client put in the queue's `uri` must not reach it, nor come back from one an
+/// older build wrote. Every value below is a synthetic placeholder.
+#[cfg(test)]
+mod queue_source_credential_tests {
+    use super::*;
+
+    const MARKER: &str = "DUMMYQUEUE859";
+    const FOREIGN: &str = "server://ffffffffffffffffffffffffffffffffffffffff/com.plexapp.plugins.library";
+
+    /// What the reference answered and the clients asked (tests/fixtures: web-photos.jsonl's
+    /// `playQueueSourceURI` and request `uri`, the item and children sources): kept byte for byte.
+    const ORDINARY: [&str; 6] = [
+        "library://x/item/%2Flibrary%2Fmetadata%2F2",
+        // A uri with no library path is kept as the client sent it (`source_uri_for`).
+        "library://dummy/item/%2Flibrary%2Fmetadata%2F9",
+        "library://x/directory/%2Flibrary%2Fmetadata%2F75%2Fchildren",
+        "library://x/directory/%2Flibrary%2Fsections%2F10%2Fall%3FincludeCollections%3D1%26includeExternalMedia%3D1",
+        "server://12081b20eeb2f1ca3be0473ea444236d942d156a/com.plexapp.plugins.library/library/sections/10/all?includeCollections=1&includeExternalMedia=1",
+        "",
+    ];
+
+    /// (as a client sent it, as the state file may keep it)
+    fn carrying() -> Vec<(String, String)> {
+        vec![
+            (
+                format!("library://x/directory/{}", percent_encode(&format!("/library/sections/1/all?includeCollections=1&X-Plex-Token={MARKER}a"))),
+                format!("library://x/directory/{}", percent_encode("/library/sections/1/all?includeCollections=1")),
+            ),
+            (
+                format!("library://x/item/{}", percent_encode(&format!("/library/metadata/7?X-Plex-Token={MARKER}d"))),
+                "library://x/item/%2Flibrary%2Fmetadata%2F7".to_string(),
+            ),
+            (
+                format!("{FOREIGN}/library/metadata/5?includeExternalMedia=1&X-Plex-Token={MARKER}b"),
+                format!("{FOREIGN}/library/metadata/5?includeExternalMedia=1"),
+            ),
+            (
+                format!("server://dummyuser:{MARKER}c@ffffffffffffffffffffffffffffffffffffffff/com.plexapp.plugins.library/library/metadata/6"),
+                format!("{FOREIGN}/library/metadata/6"),
+            ),
+            // Spellings with no plain query or authority to drop, kept masked as the log masks them:
+            // a uri with no library path, and another server's sent encoded twice.
+            (
+                format!("library://dummy/item/%2Flibrary%2Fmetadata%2F9%3FX-Plex-Token%3D{MARKER}e"),
+                "library://dummy/item/%2Flibrary%2Fmetadata%2F9%3FX-Plex-Token%3Dxxxxxxxxxxxxxxxxxxxx".to_string(),
+            ),
+            (
+                format!("server%3A%2F%2Fffff%2Fcom.plexapp.plugins.library%2Flibrary%2Fmetadata%2F5%3FX-Plex-Token%3D{MARKER}f"),
+                "server%3A%2F%2Fffff%2Fcom.plexapp.plugins.library%2Flibrary%2Fmetadata%2F5%3FX-Plex-Token%3Dxxxxxxxxxxxxxxxxxxxx".to_string(),
+            ),
+            (
+                format!("server%3A%2F%2Fdummyuser%3A{MARKER}g%40ffff%2Fcom.plexapp.plugins.library%2Flibrary%2Fmetadata%2F6"),
+                "server%3A%2F%2Fxxxxxxxxxxxxxxxxxxxx%40ffff%2Fcom.plexapp.plugins.library%2Flibrary%2Fmetadata%2F6".to_string(),
+            ),
+        ]
+    }
+
+    fn catalog() -> Value {
+        json!({"machineIdentifier": "0000000000000000000000000000000000000099", "friendlyName": "queue-test", "sections": [], "items": []})
+    }
+
+    fn work(name: &str) -> (PathBuf, RuntimeOptions) {
+        let dir = std::env::temp_dir().join(format!("rex-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("catalog.json"), catalog().to_string()).unwrap();
+        let options = RuntimeOptions { catalog: dir.join("catalog.json"), state: Some(dir.join("rex.db")), ..RuntimeOptions::default() };
+        (dir, options)
+    }
+
+    fn queue(id: usize, source: &str) -> Queue {
+        Queue {
+            id: id.to_string(),
+            version: 3,
+            selected: Some(id as i64 * 10 + 1),
+            items: vec![
+                QueueItem { id: id as i64 * 10, rating_key: "41".to_string(), added: false, media: None },
+                QueueItem { id: id as i64 * 10 + 1, rating_key: "42".to_string(), added: true, media: None },
+            ],
+            source: source.to_string(),
+            natural: vec!["41".to_string(), "42".to_string()],
+            shuffled: false,
+            last_added: Some(id as i64 * 10 + 1),
+            client: "dummy-client".to_string(),
+            playlist_id: None,
+            playlist_title: None,
+            main_key: None,
+            deselected: false,
+        }
+    }
+
+    /// Every file of the database (its WAL and journal too) that still holds the marker.
+    fn files_with_marker(dir: &Path) -> Vec<String> {
+        fs::read_dir(dir)
+            .unwrap()
+            .flatten()
+            .filter(|entry| entry.file_name().to_string_lossy().starts_with("rex.db"))
+            .filter(|entry| fs::read(entry.path()).unwrap().windows(MARKER.len()).any(|window| window == MARKER.as_bytes()))
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .collect()
+    }
+
+    fn assert_restored(runtime: &Runtime, expected: &[(usize, String)]) {
+        for (id, source) in expected {
+            let queue = runtime.queues.get(&id.to_string()).unwrap_or_else(|| panic!("queue {id} restored"));
+            assert_eq!(&queue.source, source, "queue {id}'s source");
+            assert_eq!(queue.items.iter().map(|item| (item.id, item.rating_key.as_str(), item.added)).collect::<Vec<_>>(),
+                vec![(*id as i64 * 10, "41", false), (*id as i64 * 10 + 1, "42", true)]);
+            assert_eq!((queue.version, queue.selected, queue.last_added, queue.client.as_str()), (3, Some(*id as i64 * 10 + 1), Some(*id as i64 * 10 + 1), "dummy-client"));
+        }
+    }
+
+    #[test]
+    fn a_saved_queue_keeps_its_ordinary_source_and_no_credential() {
+        let (dir, options) = work("queue-source-save");
+        let mut runtime = Runtime::load(options.clone()).expect("a start");
+        let mut expected = Vec::new();
+        for (index, source) in ORDINARY.iter().enumerate() {
+            runtime.queues.insert((index + 1).to_string(), queue(index + 1, source));
+            expected.push((index + 1, source.to_string()));
+        }
+        for (index, (sent, kept)) in carrying().into_iter().enumerate() {
+            let id = 100 + index;
+            runtime.queues.insert(id.to_string(), queue(id, &sent));
+            expected.push((id, kept));
+        }
+        runtime.dirty = true;
+        runtime.save_state().unwrap();
+        drop(runtime);
+        assert_eq!(files_with_marker(&dir), Vec::<String>::new(), "a queue's credential reached the state file");
+        let restored = Runtime::load(options).expect("a restart");
+        assert_restored(&restored, &expected);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_start_drops_the_credential_an_older_build_kept_in_a_queue_source() {
+        let (dir, options) = work("queue-source-legacy");
+        let mut runtime = Runtime::load(options.clone()).expect("a start");
+        let carrying = carrying();
+        let mut expected = Vec::new();
+        for (index, source) in ORDINARY.iter().enumerate() {
+            runtime.queues.insert((index + 1).to_string(), queue(index + 1, source));
+            expected.push((index + 1, source.to_string()));
+        }
+        for index in 0..carrying.len() {
+            let id = 100 + index;
+            runtime.queues.insert(id.to_string(), queue(id, &format!("placeholder-{id}")));
+            expected.push((id, carrying[index].1.clone()));
+        }
+        runtime.dirty = true;
+        runtime.save_state().unwrap();
+        drop(runtime);
+        // What an older build wrote: the queue's source as the client sent it (a queue is a row
+        // of the `state:queues` collection).
+        let connection = rusqlite::Connection::open(dir.join("rex.db")).unwrap();
+        for (index, (sent, _)) in carrying.iter().enumerate() {
+            let placeholder = serde_json::to_string(&format!("placeholder-{}", 100 + index)).unwrap();
+            let changed = connection
+                .execute(
+                    "UPDATE row SET body = replace(body, ?1, ?2) WHERE coll = 'state:queues' AND instr(body, ?1) > 0",
+                    [&placeholder, &serde_json::to_string(sent).unwrap()],
+                )
+                .unwrap();
+            assert_eq!(changed, 1, "the saved queues hold {placeholder} once");
+        }
+        drop(connection);
+        assert!(!files_with_marker(&dir).is_empty(), "the seeded state holds the marker");
+        let restored = Runtime::load(options.clone()).expect("a start over an older build's state");
+        assert_restored(&restored, &expected);
+        drop(restored);
+        assert_eq!(files_with_marker(&dir), Vec::<String>::new(), "a start left a queue's credential in the state file");
+        assert_restored(&Runtime::load(options).expect("a second start"), &expected);
+        let _ = fs::remove_dir_all(&dir);
+    }
+}

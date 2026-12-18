@@ -286,6 +286,13 @@ def file_row(key, name, streams, container="mkv", **extra):
     return item
 
 
+def no_audio_channel(scratch, h264):
+    # A channel with no audio at open while its probe promised AAC (Sport 5 Gold, 11:30 UTC).
+    streams = make_channel(scratch, "live-noaudio", h264, ["-an"])
+    item = live_row("110", "live-noaudio", [dict(streams[0], index=0), {"codec_type": "audio", "codec_name": "aac", "index": 1, "channels": 2}])
+    return item
+
+
 def build(scratch):
     h264 = ["-c:v", "libx264", "-preset", "ultrafast", "-g", "48", "-pix_fmt", "yuv420p"]
     aac = ["-c:a", "aac", "-ac", "2"]
@@ -347,10 +354,7 @@ def build(scratch):
                            ["-c:a", "mp2", "-ac", "2"], "320x180", 25, seconds=1200)
     items.append(live_row("112", "live-gop10", streams))
     channels["live-gop10"] = "112"
-    # A channel with no audio at open while its probe promised AAC (Sport 5 Gold, 11:30 UTC).
-    streams = make_channel(scratch, "live-noaudio", h264, ["-an"])
-    item = live_row("110", "live-noaudio", [dict(streams[0], index=0), {"codec_type": "audio", "codec_name": "aac", "index": 1, "channels": 2}])
-    items.append(item)
+    items.append(no_audio_channel(scratch, h264))
     channels["live-noaudio"] = "110"
     # ... and one whose audio comes back: 20 s with none, then audio and video. It holds on its
     # first segments with audio (as a source re-resolving does), so the run is started again.
@@ -1043,6 +1047,45 @@ def http_matrix(port, scratch, channels, files, log):
           first and running and status == 200 and ended and gone("slowstop.mkv"), "running=%s stop=%s ended=%s" % (running, status, ended))
 
 
+def late_diagnostic(scratch, catalog, source_port):
+    """Force the observed race. The real FFmpeg exits before rex reads its last
+    diagnostic. DASH must retry with silence immediately, without converting
+    either stream first (na-plexwebdash, 2026-12-13)."""
+    if os.name != "posix":
+        return
+    import shlex
+    from unittest.mock import patch
+
+    # Keep the original media, commands, diagnostics and exit code. Delay only
+    # delivery of stderr from a segment run, as when its reader is scheduled late.
+    wrapper = os.path.join(scratch, "ffmpeg")
+    with open(wrapper, "w") as out:
+        out.write("#!/bin/bash\nreal=" + shlex.quote(os.path.abspath(FFMPEG)) + "\n")
+        out.write('case " $* " in *" -progress "*) exec "$real" "$@" 2> >(sleep 0.6; cat >&2);; esac\n')
+        out.write('exec "$real" "$@"\n')
+    os.chmod(wrapper, 0o700)
+    os.symlink(os.path.abspath(FFPROBE), os.path.join(scratch, "ffprobe"))
+    with patch.object(nt, "FFMPEG", wrapper):
+        port, process, log = nt.start_server(catalog, source_port, True, scratch)
+    session = "late-audio"
+    try:
+        query = nt.dash_query("110", session)
+        decide(port, query)
+        codes, _, _ = dash_segments(port, query, session, 2, scratch, session)
+        get(port, "/video/:/transcode/universal/stop", [("session", session)])
+        with open(log) as handle:
+            lines = [line for line in handle if "TRANSCODE " + session + " " in line]
+        check("DASH reads the late missing-audio diagnostic before retrying",
+              len(codes) == 6 and all(code == 200 for code in codes)
+              and any("silence stands in" in line for line in lines)
+              and not any("failed on every path copying" in line for line in lines),
+              str(codes) + " " + "".join(line for line in lines if "failed on every" in line))
+    finally:
+        process.terminate()
+        process.wait()
+        CHANNELS["live-noaudio.m3u8"]["since"] = None
+
+
 def main():
     if not FFMPEG or not FFPROBE:
         print("SKIP: no ffmpeg (set REX_TRANSCODER)")
@@ -1059,7 +1102,10 @@ def main():
 
 
 def run(scratch):
-    items, channels, files = build(scratch)
+    if sys.argv[1:] == ["late"]:
+        items = [no_audio_channel(scratch, ["-c:v", "libx264", "-preset", "ultrafast", "-g", "48", "-pix_fmt", "yuv420p"])]
+    else:
+        items, channels, files = build(scratch)
     catalog = os.path.join(scratch, "catalog.json")
     json.dump({"machineIdentifier": "0000000000000000000000000000000000000008", "friendlyName": "rex-http-mkv",
                "sections": [{"key": "1", "type": "movie", "title": "Clips", "uuid": "0" * 39 + "8"}],
@@ -1069,6 +1115,8 @@ def run(scratch):
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     port, process, log = nt.start_server(catalog, source_port, True, scratch)
     try:
+        if "late" in sys.argv[1:] or len(sys.argv) == 1:
+            late_diagnostic(scratch, catalog, source_port)
         if "guard" in sys.argv[1:] or len(sys.argv) == 1:
             guard(port, scratch, channels["live-guard"], files["h264.mkv"], channels["live-guard-i"], files["interlaced.mkv"], channels["live-gop10"], files["gop12.mkv"])
             live_dash(port, channels["live-guard"])

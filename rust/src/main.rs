@@ -8,7 +8,7 @@ use rex::{catalog, decision, filters, gate, hierarchy, mediainfo, metadata, runt
 use serde_json::json;
 
 fn usage() -> &'static str {
-    "Usage: rex [server options] | rex catalog --help | rex manager --help\nTest adapters, for the suites only: rex <decision|mediainfo|normalize-media|stream-titles|hierarchy-build|hierarchy-normalize|hierarchy-fold|hierarchy-case|catalog-normalize|xml|system-xml|ordered|guid|provider-guids|gate|filter-compare|filter-parse|filter-evaluate|filter-describe|filter-document|filter-orders|filter-source-order> ..."
+    "Usage: rex [server options] | rex catalog --help | rex manager --help\nTest adapters, for the suites only: rex <decision|mediainfo|normalize-media|stream-titles|hierarchy-build|hierarchy-normalize|hierarchy-fold|hierarchy-case|catalog-normalize|xml|system-xml|ordered|provider-guids|gate|filter-compare|filter-parse|filter-evaluate|filter-describe|filter-document|filter-orders|filter-source-order> ..."
 }
 
 /// `main()`'s `argparse` options, in its declaration order: (flag, metavar, takes a value).
@@ -929,6 +929,8 @@ fn main() -> ExitCode {
         rex::catalog_tool::main(&args)
     } else if command == "manager" {
         run_manager(&args)
+    } else if command == "support" {
+        rex::support::main(&args)
     } else if command.starts_with('-') {
         let mut server_args = vec![command];
         server_args.extend(args);

@@ -1,0 +1,258 @@
+{
+  "items": [
+    {
+      "ratingKey": "216515",
+      "type": "episode",
+      "index": 1,
+      "parentRatingKey": "216498",
+      "librarySectionID": 2,
+      "duration": 1321737,
+      "Media": [
+        {
+          "duration": 1321737,
+          "Part": [
+            {
+              "duration": 1321737,
+              "id": 2165420
+            }
+          ]
+        },
+        {
+          "duration": 1355456,
+          "Part": [
+            {
+              "duration": 1355456,
+              "id": 2168340
+            }
+          ]
+        },
+        {
+          "duration": 1363904,
+          "Part": [
+            {
+              "duration": 1363904,
+              "id": 2171270
+            }
+          ]
+        }
+      ],
+      "played": 2
+    },
+    {
+      "ratingKey": "216516",
+      "type": "episode",
+      "index": 2,
+      "parentRatingKey": "216498",
+      "librarySectionID": 2,
+      "duration": 1321696,
+      "Media": [
+        {
+          "duration": 1321696,
+          "Part": [
+            {
+              "duration": 1321696,
+              "id": 2165430
+            }
+          ]
+        },
+        {
+          "duration": 1355456,
+          "Part": [
+            {
+              "duration": 1355456,
+              "id": 2168350
+            }
+          ]
+        },
+        {
+          "duration": 1363904,
+          "Part": [
+            {
+              "duration": 1363904,
+              "id": 2171280
+            }
+          ]
+        }
+      ],
+      "played": 2
+    },
+    {
+      "ratingKey": "216517",
+      "type": "episode",
+      "index": 3,
+      "parentRatingKey": "216498",
+      "librarySectionID": 2,
+      "duration": 1321612,
+      "Media": [
+        {
+          "duration": 1321612,
+          "Part": [
+            {
+              "duration": 1321612,
+              "id": 2165440
+            }
+          ]
+        },
+        {
+          "duration": 1355456,
+          "Part": [
+            {
+              "duration": 1355456,
+              "id": 2168360
+            }
+          ]
+        },
+        {
+          "duration": 1363904,
+          "Part": [
+            {
+              "duration": 1363904,
+              "id": 2171290
+            }
+          ]
+        }
+      ],
+      "played": 2
+    }
+  ],
+  "timeline": [
+    {
+      "ratingKey": "216515",
+      "time": "1330699",
+      "duration": "1321737",
+      "state": "playing"
+    },
+    {
+      "ratingKey": "216515",
+      "time": "1340704",
+      "duration": "1321737",
+      "state": "playing"
+    },
+    {
+      "ratingKey": "216515",
+      "time": "1350710",
+      "duration": "1321737",
+      "state": "playing"
+    },
+    {
+      "ratingKey": "216515",
+      "time": "1360715",
+      "duration": "1321737",
+      "state": "playing"
+    },
+    {
+      "ratingKey": "216515",
+      "time": "1363702",
+      "duration": "1321737",
+      "state": "paused"
+    },
+    {
+      "ratingKey": "216515",
+      "time": "1363702",
+      "duration": "1321737",
+      "state": "stopped"
+    },
+    {
+      "ratingKey": "216515",
+      "time": "1363702",
+      "duration": "1321737",
+      "state": "stopped"
+    },
+    {
+      "ratingKey": "216515",
+      "time": "1363702",
+      "duration": "1321737",
+      "state": "stopped"
+    },
+    {
+      "ratingKey": "216516",
+      "time": "1330998",
+      "duration": "1321696",
+      "state": "playing"
+    },
+    {
+      "ratingKey": "216516",
+      "time": "1341003",
+      "duration": "1321696",
+      "state": "playing"
+    },
+    {
+      "ratingKey": "216516",
+      "time": "1351008",
+      "duration": "1321696",
+      "state": "playing"
+    },
+    {
+      "ratingKey": "216516",
+      "time": "1361014",
+      "duration": "1321696",
+      "state": "playing"
+    },
+    {
+      "ratingKey": "216516",
+      "time": "1362998",
+      "duration": "1321696",
+      "state": "paused"
+    },
+    {
+      "ratingKey": "216516",
+      "time": "1362998",
+      "duration": "1321696",
+      "state": "stopped"
+    },
+    {
+      "ratingKey": "216516",
+      "time": "1362998",
+      "duration": "1321696",
+      "state": "stopped"
+    },
+    {
+      "ratingKey": "216516",
+      "time": "1362998",
+      "duration": "1321696",
+      "state": "stopped"
+    },
+    {
+      "ratingKey": "216517",
+      "time": "1330550",
+      "duration": "1321612",
+      "state": "playing"
+    },
+    {
+      "ratingKey": "216517",
+      "time": "1337568",
+      "duration": "1321612",
+      "state": "playing"
+    },
+    {
+      "ratingKey": "216517",
+      "time": "1350560",
+      "duration": "1321612",
+      "state": "playing"
+    },
+    {
+      "ratingKey": "216517",
+      "time": "1360566",
+      "duration": "1321612",
+      "state": "playing"
+    },
+    {
+      "ratingKey": "216517",
+      "time": "1363552",
+      "duration": "1321612",
+      "state": "paused"
+    },
+    {
+      "ratingKey": "216517",
+      "time": "1363552",
+      "duration": "1321612",
+      "state": "stopped"
+    },
+    {
+      "ratingKey": "216517",
+      "time": "1363552",
+      "duration": "1321612",
+      "state": "stopped"
+    }
+  ]
+}

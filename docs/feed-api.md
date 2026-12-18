@@ -11,7 +11,8 @@ does when its file goes away, `tests/fixtures/missing_file_scan_s43.json`; a del
 A source has a name, a byte base URL and optional credentials for it. The source registers
 them itself, over this API, before it pushes (`PUT /rex/sources/{name}`, below), and rex keeps
 them in its state file (`rex.db`), so a source's rows keep their bytes across a restart before
-it registers again. Nothing about a source is set on rex's side: no file, no token.
+it registers again. Nothing about a source is set on rex's side: no file and, at home, no token
+([below](#who-may-call-it)).
 
 What rex needs from a byte server is a GET of a file, nothing more, so a source can be
 nginx, a NAS, object storage, zurg's WebDAV or `python3 -m http.server`
@@ -54,7 +55,16 @@ customers addresses from a shared /64, so there name rex by an address on a priv
 
 rex reads the connection's own peer address, never `X-Forwarded-For` or `Host`, so a header
 cannot open it. A reverse proxy on the same machine therefore reaches it as a local peer:
-block `/rex/` there. Forwarding rex's port for rex-direct, or letting it in over IPv6 ([setup step 7](setup.md#7-reach-it-from-outside-https-and-the-announce)), puts Plex's API on the
+block `/rex/` there, or set a feed token.
+
+`REX_FEED_TOKEN` in rex's environment makes both APIs want `Authorization: Bearer <it>` as well, and
+answer 401 without it. Set it where a private address does not mean one of your own: a host that
+puts rex behind a reverse proxy, or Docker Swarm, where visitors from the internet reach rex from a
+private address. It adds to the rule above and opens nothing: a public peer is refused with it too.
+With it set, a claim by hand (`POST /myplex/claim`) needs it too; `REX_CLAIM`
+([setup, Docker](setup.md#docker)) does not. Each source must then send it: zurg's `rex_feed_token`, rex-addons' own `REX_FEED_TOKEN`.
+
+Forwarding rex's port for rex-direct, or letting it in over IPv6 ([setup step 7](setup.md#7-reach-it-from-outside-https-and-the-announce)), puts Plex's API on the
 internet, which needs a token once rex is claimed, but not the feed.
 
 ## Registering a source
@@ -87,6 +97,11 @@ lists what this rex takes beyond the items below, so a source can tell before it
 Each registration also opens one TCP connection to the url's host and port (3 s, no request
 sent); when that fails the `200` carries `unreachable`, the connection error naming the address
 tried, and rex logs `cannot reach` with it, but the source is registered all the same.
+
+When a registration finds another name with the same byte URL and credentials, rex logs the two names
+once per run. It compares the full URL as written, ignoring trailing slashes. Both
+sources keep their items. If you renamed a source, check which name is still pushing
+before using the two-step source deletion below to remove the obsolete registration and its items.
 
 A malformed `directories` entry never refuses the source: one typo in a config would stop its
 whole feed. The entry is left out, the rest register, and the `200` answers each one left out
@@ -261,6 +276,14 @@ What rex holds for the source: the shown items with their ratingKeys
 (`{"id", "ratingKey", "file", "deleted"}`), and the held ones (`{"id", "path", "name",
 "size", "since"}`). For operators and tests; read-only.
 
+### `GET /rex/feed/{source}/library` -- what the library holds
+
+The films and shows of every library, as the extension API's
+[library read](extension-api.md#library-library) answers them (`?section=<id>&after=<ratingKey>`
+pages one library; without `section`, the libraries). For a source that builds on the library
+rather than its own files, such as one that schedules [channels from the
+library](#channels-from-the-library). Read-only, under this API's own gate.
+
 ### `GET /rex/feed/{source}/matches` -- what people matched
 
 ```json
@@ -320,9 +343,10 @@ The `media_info` above is cut down to show its shape. Send ffprobe's whole outpu
 | `ids` | recommended | `imdb` (`tt…`), `tmdb`, `tvdb`; for a track, its album's `mbid` or `plex` ([Tracks](#tracks)). With `kind`, the title: `imdb` and `tmdb` are the movie's or the **show's** ids, never an episode's, and either one is enough (rex fills in the other from Plex). Without `kind`, only `tmdb` names anything (a TMDB id set by hand at the source): a title of its library's kind, when TMDB has one; `imdb` alone and `tvdb` are kept on the row and name nothing (below) |
 | `kind` | no | `movie`, `episode`, `extra`, `track`, `photo` or `unplaced`: what the source knows the file is. `track` is music ([Tracks](#tracks)), `photo` a picture ([Photos](#photos)). `movie` or `episode` **places** the file (below): it picks the movie or show library, and its `ids` are the title. `extra` makes it a clip of its release's title (below). `unplaced`: the source looked and nothing places the file, so a placement it pushed before is taken back (below). Anything else, or absent: nothing places it, and rex does not guess from its name
 | `extra_type` | with `kind: extra` | The clip's type: `trailer`, `deleted`, `featurette`, `behindthescenes`, `interview`, `scene`, `short`, `opening`, `ending` or `other` (Plex's local-extras types and creditless openings and endings). Anything else, or absent, is `other` |
-| `season`, `episode` | no | With `kind: episode`, the episode on **TMDB's** numbering of the show `ids.tmdb` names (`season` 0 is Specials). The row is placed exactly there. Absent: season 1, in the release's file order (below) |
+| `season`, `episode` | no | With `kind: episode`, the episode on **TMDB's** numbering of the show `ids.tmdb` names (`season` 0 is Specials). The row is placed exactly there. Absent, with no `tmdb_episode` or `part` either: the file is taken as `kind: "unplaced"` is, unmatched in its release's file order (below), never an episode of the show its ids name, nor a version of one; a film row it reaches stays the film |
 | `episode_end` | no | The last episode of a file holding several (`E01E02` -> 2). Kept on the row; the file is placed on `episode`, as rex places every multi-episode file on its first |
 | `tmdb_episode` | no | With `kind: episode`, TMDB's id of that episode (an integer, `tv/{show}/season/{n}/episode/{n}`'s `id`). The row is Plex's episode whose `Guid` lists `tmdb://<id>`, in whichever of the show's seasons Plex files it, and sits under Plex's season and number for it: Ben 10: Omniverse's `S02E01 - Showdown Part 1`, sent as S2E1 with 1107002, is Plex's S3E1. Without it, Plex's episode at `season`/`episode`. Kept on the row; a show a person Fix Matches re-describes its episodes by it |
+| `tvdb_episode`, `imdb_episode` | no | With `kind: episode`, the same episode's TVDB id (an integer) and IMDb id (`tt...`), where the source knows them. The row is Plex's episode whose `Guid` lists any id the file was placed by -- `tmdb_episode`'s, `tvdb_episode`'s or `imdb_episode`'s -- under Plex's season and number for it: Plex's agent lists only IMDb and TVDB ids for some shows' episodes (Animaniacs from S1E2 on), and numbers them otherwise than TMDB, so TMDB's S1E45 Four Score and Seven Migraines Ago, sent with `tvdb_episode` 101963, is Plex's S1E44. Numbers that are not the row's then move nothing. A row that is not the episode its versions were placed on by id (its own `Guid`s list none of them, though they list ids of that kind) is identified again on its key, unless a person locked its index. Kept on the row |
 | `part` | no | On an item, not to be confused with a snapshot request's chunk counter of the same name ([the snapshot](#put-rexfeedsourcesnapshot----the-complete-set)). With `kind: episode`, which part of its episode the file is, from 1: for an episode TMDB lists as one that the release splits into files, as TMDB's 85-minute Lost S4E13 is the files `S04E13` and `S04E14`, both sent as S4E13 (and its `tmdb_episode`), parts 1 and 2. Files of one source and one `release` on the same episode with different `part`s are **one row with one Media of several Parts**, in `part` order, whatever their `id`s: the Media's duration is their sum, each Part is its own file with its own streams, size and probe, and clients play the Parts back to back, as a real PMS stacks such files. A row already shown for the first file stays that row, its watch state kept. A row's versions are listed complete first -- a Media of several Parts, a whole file, a lone part 1, then a lone later part -- since clients play the first of versions they rank alike. A Part removed leaves the others; one pushed with another `part`, none, or another placement leaves the Media and is placed again. Absent: the file is the whole episode. Parts of different releases never combine, and files of one release on one episode without `part` stay rows of their own ([Versions](#an-item), below) |
 | `name` | no | The release name, shown as it is: an unplaced episode's show is titled with it. Nothing is read out of it -- no id, no title, no season or episode. Default: the folder above the file |
 | `release` | no | Groups a release's files, identified together (a season's episodes; a track's album, [Tracks](#tracks)), and names the release in the [matches](#get-rexfeedsourcematches----what-people-matched) listing. Default: the folder above `path` |
@@ -398,7 +422,16 @@ What the fields do:
 - **Late ids.** A push whose placement or hand-set TMDB id names what the row was not identified
   as re-identifies it on the same ratingKey, keeping its watch state (an episode moves to the
   show its new identity names, on the numbers it was placed on, else the ones it had). So does
-  any push of a row whose ids named nothing when they came. A
+  any push of a row whose ids named nothing when they came. Every id a push brings is compared,
+  not its IMDb id alone: a push naming a film by its IMDb id alone, then its placement by IMDb
+  and TMDB, re-identifies it on the second. A film re-identified as a title another row already
+  is joins that row as a version. A version of a row of several that its source now places as
+  another title -- a film as another film, an episode under another show -- leaves the row for
+  that title, as an episode's version placed on other numbers does, when none of the ids it is
+  placed by is one the row's title is known by (the Guids Plex's agent lists for the film or the
+  episode's show, and the ids the row was identified by): a title several TMDB entries name stays.
+  Pushed by its digest alone, such a version is asked for whole. A person's Fix Match keeps the row
+  as they matched it. A
   season takes the identity its episodes bring -- its guid and ids, summary and poster, the
   show's poster -- whatever its first episode lacked, unless a
   person locked the field; seasons left without one are given theirs when the server starts.
@@ -419,8 +452,13 @@ What the fields do:
   one movie as versions. Other
   files of the same release stay rows of their own: a collection that numbers several shows'
   episodes alike, a batch's specials on one number -- unless their source numbers them as `part`s of
-  the episode, which are one Media of several Parts. The row someone watched survives, else one
-  not in the trash, else the oldest. A row in the trash folds into the one that is there and
+  the episode, which are one Media of several Parts. Episodes kept apart that way, by the row that
+  survives holding another file of their release, still fold into one another when their agent guid
+  is the same: two releases' files of one episode stay one row beside it. The row someone watched survives, else one
+  not in the trash, else the oldest. For equally complete versions of an episode, rex
+  lists the longest first. This also sets the duration clients use for progress reports.
+  Ties, partial episodes and movie versions keep their relative order within each class.
+  A row in the trash folds into the one that is there and
   brings no Media, its files being gone; when it is the one someone watched, it takes the
   other release's files and leaves the trash, as a real PMS's item takes a new file of its
   episode. An unmatched film (`local://`) and a row awaiting a probe never fold. Each id stays
@@ -438,6 +476,11 @@ What the fields do:
   and is never marked watched. A later push of an `.m3u8` id whose probe has its streams at
   other indexes or of other codecs (the channel from another mirror) replaces the row's streams.
   With a [`channel`](#live-tv) it is also a channel of Live TV's guide.
+  A recording's master playlist of several variants is described and converted by its best
+  (the most pixels, then the highest `variant_bitrate`). A live channel's conversion maps its
+  streams by kind, FFmpeg's first video and audio, as the probe of a channel can be a day old:
+  so a live channel's playlist names **one** variant. A master handed over whole plays its first
+  (ARD's 360p), or nothing where that one has no picture size (HR's, 2026-12-06).
   An audio file is taken only as a `kind: "track"` ([Tracks](#tracks)), and a track must be one; a
   picture only as a `kind: "photo"` ([Photos](#photos)).
 - **One file, one id.** A new `id` whose `file` another id of the same source already has, in
@@ -617,7 +660,53 @@ rejects the item, naming the field.
   a row; the show it leaves keeps its title and identification, and goes with its season once it
   holds nothing, as a real PMS's goes once its last episode is deleted. A person's Fix Match keeps the row where they matched it.
 
+## Collections from separate sources
+
+A source registered with `"curation": true` can send its complete set of collections through
+`PUT /rex/feed/{source}/collections`. Each entry has a `title` and an `items` array of
+`{"kind":"movie"|"show","ids":{"imdb":...,"tmdb":...,"tvdb":...}}` entries, in order.
+Rex matches those IDs to titles already present and applies changes to membership by source.
+An empty list clears that source's membership. Existing manual membership stays.
+
+- **Titles that arrive later join.** rex keeps each curating source's last lists: a film or show
+  another source pushes afterwards joins the collections they name it in with that push, not at
+  the curating source's next sync.
+- **A collection a curation made goes when it empties**, because its sources stopped naming
+  anything in it or were removed, as a list manager deletes the collections it emptied. One a
+  person made, or edited since (its title, summary, sort or other fields), stays.
+- **A deleted collection stays deleted.** A person deleting a curated collection in Plex stops
+  each source curating it from making it again while the source still sends that name. Making
+  a collection of that name again (Plex's Add to Collection, or tagging a title with it) restores
+  it: the sources fill it at their next sync. A source that stops sending the name and sends it
+  again later makes it again too.
+- **No curation, no membership.** A source that registers again without `curation` (an addon
+  updated without `collections()`) loses the membership it curated then, as a deleted source does.
+
+Sources can attach a video with `kind: "extra"` to an existing title from another source by supplying
+`extra_for` with the same `kind` and `ids` fields. The extra keeps its own source and byte path, and
+joins the title's library whatever its own path is, a rex with show libraries alone included.
+While no title has those ids the extra is **held** (counted in `held`, listed by
+`GET /rex/feed/{source}/held`) and attached as soon as the title arrives, without the source
+pushing it again; a later push that still finds no title keeps it held.
+
 ## Subtitles
+
+A source can register `subtitles: {url, search, translate}`. The URL must be on the source's own
+origin. Search providers supplement the candidates in the Plex subtitle picker. Translation
+providers can translate an existing external SRT track for the selected version of a title into
+another language (never into the track's own). Every request below carries the source's
+registered credentials (`user`/`password` or `bearer`), as its Part reads do. rex-addons answers
+them; any source may.
+
+| Request | Answer |
+|---|---|
+| `GET {url}/search?type=movie\|episode&imdb=&tmdb=&season=&episode=&lang=&filename=&hash=&size=` | `200 {"candidates": [{"id", "lang", "release", "provider", "format", "hi"}]}`, at most 200 read, within 15 s. `filename` is the Part's file name cut to 255 bytes; `lang` a code such as `en` or `pt-BR` |
+| `GET {url}/file/{id}?lang=&season=&episode=` | `200` with the subtitle's text and its format in `X-Subtitle-Format` (`srt`, `ass`, `ssa`, `vtt`, `sub`), within 150 s, at most 16 MiB. WebVTT and MicroDVD (`sub`) are kept as SubRip, the format a real PMS's provider answers |
+| `POST {url}/translate` `{"from", "to", "lines": [{"id", "text"}]}` | `200` with the finished job, or `202 {"job"}` (32 hex digits). `from` and `to` are codes such as `en` |
+| `GET {url}/translate/{job}` | `{"state": "queued"\|"running"\|"done", "lines": [{"id", "text"}]}`, asked every 2 s for up to an hour; the same lines asked again answer the job the service kept, so applying the translation again picks up a longer one |
+
+A search that Plex's provider refuses (its 400) stays a refusal when no source found anything
+either, so it is not asked again; a source's candidates are offered beside it as usual.
 
 A subtitle file beside the video at the source, such as a subtitle tool's `Movie (2010).en.srt`
 next to `Movie (2010).mkv`, is pushed with the item it belongs to:
@@ -736,6 +825,55 @@ Each programme:
   with a bad time, no `title`, or `type: episode` without its numbers is rejected with the item,
   its reason naming the field (`channel.guide[3]: end must be after start`).
 
+### Channels from the library
+
+A channel can also play the library instead of a stream of its own: each programme of its guide
+names the rows it plays, and rex makes the channel's live stream from them, one after another,
+from the point the clock is at. The source decides what airs when, as it would for any guide;
+rex only plays it. The item is a channel like the one above, with a `.m3u8` `path` and no
+`media_info`: there is nothing at the source to read or probe.
+
+```json
+{"id": "channels/5", "path": "channels/5.m3u8", "display": {"title": "Cartoons"},
+ "channel": {"number": "5", "title": "Cartoons", "guide": [
+   {"start": 1797368400, "end": 1797370200, "title": "Sintel", "type": "movie", "item": "100231"},
+   {"start": 1797370200, "end": 1797372000, "title": "The Train Job", "type": "episode", "show": "Firefly",
+    "season": 1, "episode": 2,
+    "play": [{"item": "100412"}, {"item": "100907"}, {"item": "100911", "duration": 30}]}
+ ]}}
+```
+
+| Field | Meaning |
+|---|---|
+| `item` | The ratingKey of the film, episode or extra the programme plays, from its start |
+| `play` | Instead of `item`: up to 200 rows played one after another in the programme's slot, each `{"item", "offset"?, "duration"?}` (seconds: where in the row to start, how much of it to play). The programme first, then anything that fills its slot: trailers, adverts, bumpers |
+
+- **Every programme names what it plays**, or none does: a guide mixing the two is rejected.
+- **What plays is what the clock says.** A tune starts the programme on air at the moment it is
+  on, and the stream goes on to the next at its time, as broadcast television does. A row that
+  ends before its slot does is followed by black and silence until the next programme; one that
+  runs past its slot is cut at its end. Each change is on a 2-second boundary, so up to 2 seconds
+  of a programme's start or end can be lost to it: a source that puts filler between programmes
+  loses filler, not programme.
+- **One picture and one sound for every programme.** Whatever each file is, rex converts it to
+  1280x720 H.264 at 29.97 frames a second with stereo AAC, letterboxed or pillarboxed to keep its
+  shape, so a player never sees the stream change. That needs an FFmpeg (`REX_TRANSCODER`, or one
+  rex finds): without one such a channel is not offered in Live TV at all. Hardware encoding is
+  used where the transcoder has it; files are decoded on the CPU.
+- **A row rex cannot play is black and silence** for its time: one deleted, not a film, episode
+  or extra, with no video, at a source not registered, whose file its source no longer serves, or
+  in a library or past a filter of a share that the account watching may not see. The guide still
+  names it, and the channel goes on to the next programme.
+- **The guide shows each programme as the source wrote it**: its `title`, `type` and the rest
+  above, not the row's. A shared user who may watch Live TV sees every channel's guide, as on a
+  real PMS, but only the programmes their share includes play.
+- A tune plays what the guide held when it was tuned, up to 48 hours ahead: push the guide again
+  as the schedule moves (`ratingKey`s are read when a session starts, so a row deleted later is
+  black from the next tune).
+- ratingKeys come from rex: `GET /rex/feed/{source}/items` for a source's own items, or
+  [`GET /rex/feed/{source}/library`](#get-rexfeedsourcelibrary----what-the-library-holds) for the
+  whole library.
+
 ## What rex sends back: a delete
 
 A person deleting a row in a client deletes its files at the source, as a real PMS deletes
@@ -751,3 +889,7 @@ delete is the reference's 403 and the source is not asked. Without this a delete
 back with the source's next snapshot.
 
 A library refresh (`/library/sections/{id}/refresh`) succeeds and changes nothing: rex has no folder to scan.
+
+## Optional playback annotations
+
+After a movie or episode has been added, the owner can [attach timed observations](timed-segments.md) to one Part and audio track. The feed format stays the same.

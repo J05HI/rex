@@ -34,12 +34,18 @@ use rusqlite::{params, Connection, OpenFlags, OptionalExtension};
 use serde_json::{Map, Value};
 
 pub const MAGIC: &[u8; 16] = b"SQLite format 3\0";
-pub const FORMAT: &str = "rex-sqlite-1";
+// An older writer sets format back to rex-sqlite-1 on each state save. Its next
+// upgrade must scrub again even if the last credentialed queue was already replaced.
+const FORMAT: &str = "rex-sqlite-2";
+const AWAITING_CHECKPOINT: &str = "rex-sqlite-2-checkpoint";
 const STATE: &str = "state:";
 const CATALOG: &str = "catalog:";
 
 const SCHEMA: &str = "
     CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+    INSERT OR IGNORE INTO meta(key,value)
+        SELECT 'format','rex-sqlite-2'
+        WHERE NOT EXISTS (SELECT 1 FROM sqlite_master WHERE type='table' AND name='row');
     CREATE TABLE IF NOT EXISTS doc(name TEXT PRIMARY KEY, kind TEXT NOT NULL, body TEXT);
     CREATE TABLE IF NOT EXISTS row(coll TEXT NOT NULL, key TEXT NOT NULL, pos REAL NOT NULL,
                                    body TEXT NOT NULL, PRIMARY KEY(coll, key));
@@ -389,6 +395,62 @@ pub fn read_state_with(path: &Path, items: Option<&mut dyn FnMut(&str, Value)>) 
     }
 }
 
+/// Rearm the migration before saving a live row that contained credentials. If the
+/// server stops between that save and the cleanup, a subsequent start will finish it.
+pub fn require_credential_cleanup(path: &Path) -> Result<(), String> {
+    open(path)?.execute("DELETE FROM meta WHERE key='format'", [])
+        .map(|_| ()).map_err(|e| e.to_string())
+}
+
+/// An older writer can leave credentials behind even when no current row contains
+/// one. New databases are marked at schema creation. Older ones get one VACUUM,
+/// then a truncating checkpoint; a reader can delay that step without requiring
+/// another rewrite of the library on the next start.
+pub fn clean_credential_residue(path: &Path) -> Result<bool, String> {
+    // Even a SELECT can create SQLite's WAL sidecars. A read-write handle
+    // removes them on last close after importing a legacy JSON file.
+    match meta(&open_cleanup(path)?, "format")?.as_deref() {
+        Some(FORMAT) => return Ok(true),
+        Some(AWAITING_CHECKPOINT) => (),
+        _ => {
+            let bytes = fs::metadata(path).map_err(|e| e.to_string())?.len();
+            crate::runtime::logging::info!("STATE compacting {} ({bytes} bytes) to clear old artwork and queue credentials", path.display());
+            let connection = open(path)?;
+            connection.execute_batch("VACUUM").map_err(|e| e.to_string())?;
+            connection.execute("INSERT OR REPLACE INTO meta(key,value) VALUES ('format',?1)",
+                               [AWAITING_CHECKPOINT]).map_err(|e| e.to_string())?;
+        }
+    }
+    finish_credential_checkpoint(path)
+}
+
+fn open_cleanup(path: &Path) -> Result<Connection, String> {
+    Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_WRITE)
+        .map_err(|e| e.to_string())
+}
+
+/// Return false if a reader still holds the old frames. This runs outside the
+/// runtime lock and never waits on the reader or rewrites the library.
+pub fn finish_credential_checkpoint(path: &Path) -> Result<bool, String> {
+    let connection = open_cleanup(path)?;
+    connection.busy_timeout(std::time::Duration::ZERO).map_err(|e| e.to_string())?;
+    if meta(&connection, "format")?.as_deref() != Some(AWAITING_CHECKPOINT) {
+        return Ok(true);
+    }
+    // Copy any available frames before requesting the exclusive writer lock
+    // needed for truncation. Large WALs can otherwise stall ordinary saves.
+    connection.execute_batch("PRAGMA wal_checkpoint(PASSIVE)").map_err(|e| e.to_string())?;
+    let busy: i32 = connection.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| row.get(0))
+        .map_err(|e| e.to_string())?;
+    if busy != 0 {
+        return Ok(false);
+    }
+    connection.execute("UPDATE meta SET value=?1 WHERE key='format' AND value=?2",
+                       [FORMAT, AWAITING_CHECKPOINT]).map_err(|e| e.to_string())?;
+    crate::runtime::logging::info!("STATE finished clearing old artwork and queue credentials in {}", path.display());
+    Ok(true)
+}
+
 /// A state saved over another catalog: copy the whole database aside as `<path>.stale`
 /// (a consistent copy, WAL included) and drop the state from it, keeping the catalog.
 pub fn set_aside(path: &Path, stale: &Path) -> Result<(), String> {
@@ -461,6 +523,8 @@ struct Collection {
     /// Every save re-keyed and compared each element of every field -- 22,432 `deleted` and
     /// 22,380 `retiredKeys` on the production server (2026-10-16) -- for each progress beat.
     whole: u64,
+    /// Reused only by append_array. A full diff can change the last position.
+    append_pos: Option<f64>,
     /// `rows` is still only in the file, as a start leaves every field but `items` (`read_rows`).
     unread: bool,
 }
@@ -670,6 +734,39 @@ impl Cache {
     /// Whether the database holds the state field `field`.
     pub fn holds(&self, field: &str) -> bool {
         self.docs.contains_key(field)
+    }
+
+    /// Extend a known array without re-encoding its previous members.
+    /// Use the same hash and occurrence keys as the full diff, including
+    /// repeated retired ids. A cold or replaced cache takes the full path.
+    pub fn append_array(&mut self, field: &str, previous: usize, tail: impl Iterator<Item = Value>) -> Option<Delta> {
+        if self.docs.get(field)?.0 != Kind::Array {
+            return None;
+        }
+        let collection = self.collections.get_mut(field)?;
+        if collection.unread || collection.rows.len() != previous {
+            return None;
+        }
+        let mut delta = Delta::default();
+        let mut next = collection.append_pos.unwrap_or_else(|| collection.next_pos());
+        for value in tail {
+            let body = value.to_string();
+            let hash = hash_text(&body);
+            let mut occurrence = 0;
+            let key = loop {
+                let key = format!("{hash:016x}.{occurrence}");
+                if !collection.rows.contains_key(key.as_str()) {
+                    break key;
+                }
+                occurrence += 1;
+            };
+            collection.rows.insert(key.as_str().into(), (next, hash));
+            delta.ops.push(Op::Put { coll: format!("{STATE}{field}"), key, pos: next, body });
+            next += 1.0;
+        }
+        collection.whole = 0;
+        collection.append_pos = Some(next);
+        Some(delta)
     }
 
     /// An object field kept by its members' keys, so a save serialises only the members
@@ -915,6 +1012,7 @@ fn diff_collection(
     if !ordered {
         positions = (0..entries.len()).map(|index| index as f64).collect();
     }
+    collection.append_pos = Some(positions.last().map_or(0.0, |pos| pos + 1.0));
     let mut rows = HashMap::with_capacity(entries.len());
     for ((key, body), pos) in entries.into_iter().zip(positions) {
         let hash = hash_text(&body);
@@ -978,12 +1076,6 @@ fn apply(connection: &mut Connection, deltas: &[Delta]) -> Result<(), String> {
             result.map_err(|e| e.to_string())?;
         }
     }
-    transaction
-        .execute(
-            "INSERT OR REPLACE INTO meta(key, value) VALUES ('format', ?1)",
-            params![FORMAT],
-        )
-        .map_err(|e| e.to_string())?;
     transaction.commit().map_err(|e| e.to_string())
 }
 
@@ -1173,6 +1265,44 @@ mod tests {
 
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn legacy_cleanup_retries_a_busy_checkpoint_without_rewriting_the_database_twice() {
+        let dir = std::env::temp_dir().join(format!("rex-store-cleanup-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("rex.db");
+        let writer = open(&path).unwrap();
+        let phase = || meta(&writer, "format").unwrap().unwrap();
+        let schema = || writer.query_row("PRAGMA schema_version", [], |row| row.get::<_, i64>(0)).unwrap();
+        let initial_schema = schema();
+        assert_eq!(phase(), FORMAT);
+        clean_credential_residue(&path).unwrap();
+        assert_eq!(schema(), initial_schema, "a fresh database needs no rewrite");
+
+        require_credential_cleanup(&path).unwrap();
+        writer.execute_batch("PRAGMA secure_delete=OFF").unwrap();
+        let dummy = "PLACEHOLDER859".repeat(4096);
+        writer.execute("INSERT INTO doc VALUES ('removed','scalar',?1)", [&dummy]).unwrap();
+        writer.execute("DELETE FROM doc WHERE name='removed'", []).unwrap();
+        writer.execute_batch("PRAGMA wal_checkpoint(TRUNCATE)").unwrap();
+        let has_free_bytes = || fs::read(&path).unwrap().windows(14).any(|s| s == b"PLACEHOLDER859");
+        assert!(has_free_bytes());
+
+        let reader = open_read(&path).unwrap();
+        reader.execute_batch("BEGIN; SELECT * FROM doc").unwrap();
+        assert!(!clean_credential_residue(&path).unwrap());
+        assert_eq!(phase(), AWAITING_CHECKPOINT, "a blocked checkpoint must stay pending");
+        let compacted_schema = schema();
+        assert!(compacted_schema > initial_schema);
+        drop(reader);
+        clean_credential_residue(&path).unwrap();
+        assert_eq!(phase(), FORMAT);
+        assert!(!has_free_bytes());
+        clean_credential_residue(&path).unwrap();
+        assert_eq!(schema(), compacted_schema, "a retry and a later start must skip VACUUM");
+        drop(writer);
+        fs::remove_dir_all(dir).unwrap();
+    }
 
     fn each(rows: &[Value]) -> impl Fn(&mut dyn FnMut(&Value)) + '_ {
         move |visit| rows.iter().for_each(|row| visit(row))

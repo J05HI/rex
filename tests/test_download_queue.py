@@ -109,7 +109,21 @@ def main():
                "sections": [{"key": "1", "type": "movie", "title": "Clips", "uuid": "0" * 36 + "508"}],
                "items": items}, open(catalog, "w"))
     zurg_port = free_port()
-    httpd = socketserver.ThreadingTCPServer(("127.0.0.1", zurg_port), Zurg)
+    reading = threading.Event()
+    release = threading.Event()
+    release.set()
+
+    class DownloadSource(Zurg):
+        def do_GET(self):
+            # Hold the restart request until rex stops, even on a fast encoder.
+            if self.path.endswith("/Bunny.mkv") and not release.is_set():
+                reading.set()
+                release.wait(timeout=60)
+                self.close_connection = True
+                return
+            super().do_GET()
+
+    httpd = socketserver.ThreadingTCPServer(("127.0.0.1", zurg_port), DownloadSource)
     httpd.daemon_threads = True
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
 
@@ -225,18 +239,19 @@ def main():
         # not treated as completed or resumed from an incomplete MP4.
         _,_,created = call(port, "POST", "/downloadQueue")
         qid = body(created)["MediaContainer"]["DownloadQueue"][0]["id"]
-        previous_rate = transcode.SLOW_RATE
-        transcode.SLOW_RATE = 65536
+        release.clear()
         try:
             _,_,added = call(port, "POST", "/downloadQueue/%s/add" % qid, RECORDED["add-original"]["query"])
             resumed_id = body(added)["MediaContainer"]["AddedQueueItems"][0]["id"]
+            started = reading.wait(timeout=15)
             pending = poll_items(port, qid, lambda rows: any(r.get("status") == "processing" for r in rows), timeout=15)
             check("restart scenario interrupts a real active conversion",
-                  pending and any(r.get("status") == "processing" for r in pending[-1]), pending[-1:] if pending else [])
+                  started and pending and any(r.get("id") == resumed_id and r.get("status") == "processing" for r in pending[-1]),
+                  (started, pending[-1:] if pending else []))
             process.terminate()
             process.wait(timeout=30)
         finally:
-            transcode.SLOW_RATE = previous_rate
+            release.set()
         port, process, log = start_persistent(catalog, zurg_port, scratch)
         resumed = poll_items(port, qid, lambda rows: any(r.get("id") == resumed_id and r.get("status") == "available" for r in rows), timeout=30)
         status,_,resumed_bytes = call(port, "GET", "/downloadQueue/%s/item/%s/media" % (qid, resumed_id))

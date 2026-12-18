@@ -1,0 +1,2717 @@
+{
+ "_about": "fun's rex (production library), 2026-12-17, read-only: The Animals of Farthing Wood S1E4 (133145, its season and show), holding beside its three episode releases two DVD streams of the TSiNT season packs that DMM placed as the show and numbered nothing in; and Futurama's Specials 'Episode 1' (226407, its season and show), the Polish S06E04 file DMM left unnumbered in the show's pack. `items` are those files as zurg pushes an unnumbered file of a release placed as a show (internal/rexfeed placed(): kind episode, the show's ids, no season or episode), by the probe digest rex holds; `entries` zurg's /api/library/entry answers for them (signed path and probe filename dropped), their whole `media_info`. Each Media's `_source` was usenet or rd and each Part's file under /mnt/zurg*; the test serves them as one source.",
+ "rows": {
+  "133145": {
+   "ratingKey": "133145",
+   "key": "/library/metadata/133145",
+   "guid": "plex://episode/5d9c0ca63c3f87001f378855",
+   "type": "episode",
+   "title": "False Haven",
+   "summary": "With most of the animals too tired to care where they rest they shelter in an empty barn. But Fox is wary about being near humans and sets up a watch to alert them of danger. However when Mrs Pheasant takes the place of her sleeping husband she wanders out of the barn and is killed by the farmer's gun. With the sound of the gun the animals try to escape but they are locked inside the barn with a dog patrolling outside. Some of the animals manage to gnaw and dig an escape route allowing them all to escape into a nearby wood. However it is when they are all safe and the panic over that Fox realises that one of them is missing.",
+   "duration": 1475808,
+   "addedAt": 1791730266,
+   "updatedAt": 1791730266,
+   "thumb": "/library/metadata/133145/thumb/1791897222",
+   "art": "/library/metadata/119134/art/1791897222",
+   "Media": [
+    {
+     "id": 13314500,
+     "duration": 1475808,
+     "bitrate": 2463,
+     "width": 720,
+     "height": 576,
+     "aspectRatio": 1.33,
+     "audioChannels": 2,
+     "audioCodec": "ac3",
+     "videoCodec": "h264",
+     "videoResolution": "576",
+     "container": "mkv",
+     "videoFrameRate": "PAL",
+     "videoProfile": "main",
+     "audioProfile": null,
+     "Part": [
+      {
+       "id": 1331450,
+       "key": "/library/parts/1331450/1791730266/file.mkv",
+       "duration": 1475808,
+       "file": "/mnt/zurg/shows/The Animals of Farthing Wood (Season 1 - 1993)/1x04 False Haven [Mux By Pippomix72].mkv",
+       "size": 454436923,
+       "container": "mkv",
+       "videoProfile": "main",
+       "audioProfile": null,
+       "Stream": [
+        {
+         "id": 133145001,
+         "streamType": 1,
+         "codec": "h264",
+         "index": 0,
+         "streamIdentifier": null,
+         "width": 720,
+         "height": 576,
+         "profile": "main",
+         "level": 41,
+         "refFrames": null,
+         "bitDepth": 8,
+         "chromaSubsampling": "4:2:0",
+         "chromaLocation": null,
+         "codedHeight": null,
+         "codedWidth": null,
+         "codecID": null,
+         "colorPrimaries": null,
+         "colorTrc": null,
+         "colorSpace": null,
+         "colorRange": null,
+         "frameRate": 25.0,
+         "scanType": "progressive",
+         "pixelAspectRatio": "16:15",
+         "anamorphic": true,
+         "default": true,
+         "language": "Italiano",
+         "languageCode": "ita",
+         "languageTag": "it",
+         "displayTitle": "480p",
+         "extendedDisplayTitle": "480p (H.264)"
+        },
+        {
+         "id": 133145002,
+         "streamType": 2,
+         "codec": "aac",
+         "index": 1,
+         "streamIdentifier": null,
+         "channels": 1,
+         "audioChannelLayout": "mono",
+         "samplingRate": 48000,
+         "bitDepth": null,
+         "profile": "lc",
+         "selected": true,
+         "language": "English",
+         "languageCode": "eng",
+         "languageTag": "en",
+         "displayTitle": "English (AAC Mono)",
+         "extendedDisplayTitle": "English (AAC Mono)"
+        },
+        {
+         "id": 133145003,
+         "streamType": 2,
+         "codec": "aac",
+         "index": 2,
+         "streamIdentifier": null,
+         "channels": 1,
+         "audioChannelLayout": "mono",
+         "samplingRate": 48000,
+         "bitDepth": null,
+         "profile": "lc",
+         "language": "Deutsch",
+         "languageCode": "deu",
+         "languageTag": "de",
+         "displayTitle": "Deutsch (AAC Mono)",
+         "extendedDisplayTitle": "Deutsch (AAC Mono)"
+        },
+        {
+         "id": 133145004,
+         "streamType": 2,
+         "codec": "ac3",
+         "index": 3,
+         "streamIdentifier": null,
+         "channels": 2,
+         "audioChannelLayout": "stereo",
+         "samplingRate": 48000,
+         "bitDepth": null,
+         "default": true,
+         "language": "Italiano",
+         "languageCode": "ita",
+         "languageTag": "it",
+         "bitrate": 192,
+         "title": "Mux By Pippomix72",
+         "displayTitle": "Italiano (AC3 Stereo)",
+         "extendedDisplayTitle": "Mux By Pippomix72 (Italiano AC3 Stereo)"
+        }
+       ],
+       "_osHash": "1efae4242578e104"
+      }
+     ],
+     "hasVoiceActivity": false,
+     "_source": "rd",
+     "_sid": "shows/The Animals of Farthing Wood (Season 1 - 1993)/1x04 False Haven [Mux By Pippomix72].mkv",
+     "_path": "shows/The Animals of Farthing Wood (Season 1 - 1993)/1x04 False Haven [Mux By Pippomix72].mkv",
+     "_folder": "",
+     "_release": "The Animals of Farthing Wood (Season 1 - 1993)",
+     "_ids": {
+      "imdb": "tt0286336",
+      "tmdb": "188",
+      "tvdb": "74638"
+     },
+     "_placed": {
+      "kind": "episode",
+      "season": 1,
+      "episode": 4,
+      "tmdb_episode": 11664
+     },
+     "_chapters": [
+      {
+       "id": 13314500001,
+       "index": 1,
+       "startTimeOffset": 0,
+       "endTimeOffset": 45600,
+       "tag": "Chapter 01"
+      },
+      {
+       "id": 13314500002,
+       "index": 2,
+       "startTimeOffset": 45600,
+       "endTimeOffset": 733920,
+       "tag": "Chapter 02"
+      },
+      {
+       "id": 13314500003,
+       "index": 3,
+       "startTimeOffset": 733920,
+       "endTimeOffset": 1475808,
+       "tag": "Chapter 03"
+      }
+     ],
+     "_probe": "50a3997366f97d203dd4d24d0397bdde",
+     "_group": "shows/The Animals of Farthing Wood (Season 1 - 1993)",
+     "_hash": "c32118aa9c563fe2848ee67a09fd0c44c68ddfc3"
+    },
+    {
+     "id": 17022100,
+     "duration": 1475499,
+     "bitrate": 1549,
+     "width": 640,
+     "height": 480,
+     "aspectRatio": 1.33,
+     "audioChannels": 2,
+     "audioCodec": "aac",
+     "videoCodec": "h264",
+     "videoResolution": "480",
+     "container": "mkv",
+     "videoFrameRate": "PAL",
+     "videoProfile": "high 10",
+     "audioProfile": "lc",
+     "Part": [
+      {
+       "id": 1702210,
+       "key": "/library/parts/1702210/1792227933/file.mkv",
+       "duration": 1475499,
+       "file": "/mnt/zurg_usenet/shows/Als.die.Tiere.den.Wald.verliessen.S01E04.German.FS.AAC.480p.DVDRip.x264-Tsundere/Als.die.Tiere.den.Wald.verliessen.S01E04.German.FS.AAC.480p.DVDRip.x264-Tsundere.mkv",
+       "size": 285706833,
+       "container": "mkv",
+       "videoProfile": "high 10",
+       "audioProfile": "lc",
+       "Stream": [
+        {
+         "id": 170221001,
+         "streamType": 1,
+         "codec": "h264",
+         "index": 0,
+         "streamIdentifier": null,
+         "width": 640,
+         "height": 480,
+         "profile": "high 10",
+         "level": 32,
+         "refFrames": null,
+         "bitDepth": 10,
+         "chromaSubsampling": "4:2:0",
+         "chromaLocation": null,
+         "codedHeight": null,
+         "codedWidth": null,
+         "codecID": null,
+         "colorPrimaries": null,
+         "colorTrc": null,
+         "colorSpace": "bt470bg",
+         "colorRange": "tv",
+         "frameRate": 25.0,
+         "scanType": "progressive",
+         "default": true,
+         "displayTitle": "480p",
+         "extendedDisplayTitle": "480p (H.264 High 10)"
+        },
+        {
+         "id": 170221002,
+         "streamType": 2,
+         "codec": "aac",
+         "index": 1,
+         "streamIdentifier": null,
+         "channels": 2,
+         "audioChannelLayout": "stereo",
+         "samplingRate": 48000,
+         "bitDepth": null,
+         "profile": "lc",
+         "selected": true,
+         "default": true,
+         "language": "Deutsch",
+         "languageCode": "deu",
+         "languageTag": "de",
+         "displayTitle": "Deutsch (AAC Stereo)",
+         "extendedDisplayTitle": "Deutsch (AAC Stereo)"
+        }
+       ]
+      }
+     ],
+     "hasVoiceActivity": false,
+     "_source": "usenet",
+     "_sid": "shows/Als.die.Tiere.den.Wald.verliessen.S01E04.German.FS.AAC.480p.DVDRip.x264-Tsundere/Als.die.Tiere.den.Wald.verliessen.S01E04.German.FS.AAC.480p.DVDRip.x264-Tsundere.mkv",
+     "_path": "shows/Als.die.Tiere.den.Wald.verliessen.S01E04.German.FS.AAC.480p.DVDRip.x264-Tsundere/Als.die.Tiere.den.Wald.verliessen.S01E04.German.FS.AAC.480p.DVDRip.x264-Tsundere.mkv",
+     "_folder": "",
+     "_release": "Als.die.Tiere.den.Wald.verliessen.S01E04.German.FS.AAC.480p.DVDRip.x264-Tsundere",
+     "_ids": {
+      "imdb": "tt0286336",
+      "tmdb": "188",
+      "tvdb": "74638"
+     },
+     "_placed": {
+      "kind": "episode",
+      "season": 1,
+      "episode": 4,
+      "tmdb_episode": 11664
+     },
+     "_chapters": [
+      {
+       "id": 17022100001,
+       "index": 1,
+       "startTimeOffset": 1416000,
+       "endTimeOffset": 1475440,
+       "tag": "ED"
+      }
+     ],
+     "_hash": "69048ddd1f0771ce2f9bba4a893b00d1687529f9",
+     "_probe": "41f7d3f6533e9d34cc1ac5911bd8124c",
+     "_group": "shows/Als.die.Tiere.den.Wald.verliessen.S01E04.German.FS.AAC.480p.DVDRip.x264-Tsundere"
+    },
+    {
+     "id": 16126100,
+     "duration": 1475480,
+     "bitrate": 1330,
+     "width": 512,
+     "height": 384,
+     "aspectRatio": 1.33,
+     "audioChannels": 1,
+     "audioCodec": "mp3",
+     "videoCodec": "mpeg4",
+     "videoResolution": "sd",
+     "container": "avi",
+     "videoFrameRate": "PAL",
+     "videoProfile": "advanced simple",
+     "audioProfile": null,
+     "Part": [
+      {
+       "id": 1612610,
+       "key": "/library/parts/1612610/1792056436/file.avi",
+       "duration": 1475480,
+       "file": "/mnt/zurg_usenet/shows/The.Animals.Of.Farthing.Wood.S01E04.PROPER.DVDRip.XviD-aAF/aaf-aofwps01e04.rar/aaf-aofwps01e04.avi",
+       "size": 245280768,
+       "container": "avi",
+       "videoProfile": "advanced simple",
+       "audioProfile": null,
+       "Stream": [
+        {
+         "id": 161261001,
+         "streamType": 1,
+         "codec": "mpeg4",
+         "index": 0,
+         "streamIdentifier": null,
+         "width": 512,
+         "height": 384,
+         "profile": "advanced simple",
+         "level": 5,
+         "refFrames": null,
+         "bitDepth": 8,
+         "chromaSubsampling": "4:2:0",
+         "chromaLocation": null,
+         "codedHeight": null,
+         "codedWidth": null,
+         "codecID": "XVID",
+         "colorPrimaries": null,
+         "colorTrc": null,
+         "colorSpace": null,
+         "colorRange": null,
+         "frameRate": 25.0,
+         "scanType": null,
+         "bitrate": 1229,
+         "displayTitle": "SD",
+         "extendedDisplayTitle": "SD (MPEG4)"
+        },
+        {
+         "id": 161261002,
+         "streamType": 2,
+         "codec": "mp3",
+         "index": 1,
+         "streamIdentifier": null,
+         "channels": 1,
+         "audioChannelLayout": "mono",
+         "samplingRate": 48000,
+         "bitDepth": null,
+         "selected": true,
+         "bitrate": 88,
+         "displayTitle": "Unknown (MP3 Mono)",
+         "extendedDisplayTitle": "Unknown (MP3 Mono)"
+        }
+       ]
+      }
+     ],
+     "hasVoiceActivity": false,
+     "_source": "usenet",
+     "_sid": "shows/The.Animals.Of.Farthing.Wood.S01E04.PROPER.DVDRip.XviD-aAF/aaf-aofwps01e04.rar/aaf-aofwps01e04.avi",
+     "_path": "shows/The.Animals.Of.Farthing.Wood.S01E04.PROPER.DVDRip.XviD-aAF/aaf-aofwps01e04.rar/aaf-aofwps01e04.avi",
+     "_folder": "",
+     "_release": "The.Animals.Of.Farthing.Wood.S01E04.PROPER.DVDRip.XviD-aAF",
+     "_ids": {
+      "imdb": "tt0286336",
+      "tmdb": "188",
+      "tvdb": "74638"
+     },
+     "_placed": {
+      "kind": "episode",
+      "season": 1,
+      "episode": 4,
+      "tmdb_episode": 11664
+     },
+     "_chapters": [],
+     "_hash": "e717c586b625f48c80af87d3d5a3ea46a8909798",
+     "_probe": "5c2c18d60011ff408f72de0c22c1217d",
+     "_group": "shows/The.Animals.Of.Farthing.Wood.S01E04.PROPER.DVDRip.XviD-aAF"
+    },
+    {
+     "id": 22673300,
+     "duration": 1360608,
+     "bitrate": 6313,
+     "width": 720,
+     "height": 576,
+     "aspectRatio": 1.33,
+     "audioChannels": 2,
+     "audioCodec": "ac3",
+     "videoCodec": "mpeg2video",
+     "videoResolution": "576",
+     "container": "mpeg",
+     "videoFrameRate": "PAL",
+     "videoProfile": "main",
+     "audioProfile": null,
+     "Part": [
+      {
+       "id": 2267330,
+       "key": "/library/parts/2267330/1797213678/file.mpg",
+       "duration": 1360608,
+       "file": "/mnt/zurg_usenet/shows/Als.die.Tiere.den.Wald.verliessen.S03.Remastered.German.DL.COMPLETE.DVD-TSiNT/VTS_03_1.VOB.mpg",
+       "size": 18432,
+       "container": "mpeg",
+       "videoProfile": "main",
+       "audioProfile": null,
+       "Stream": [
+        {
+         "id": 226733001,
+         "streamType": 1,
+         "codec": "mpeg2video",
+         "index": 1,
+         "streamIdentifier": "480",
+         "width": 720,
+         "height": 576,
+         "profile": "main",
+         "level": 8,
+         "refFrames": null,
+         "bitDepth": 8,
+         "chromaSubsampling": "4:2:0",
+         "chromaLocation": null,
+         "codedHeight": null,
+         "codedWidth": null,
+         "codecID": null,
+         "colorPrimaries": null,
+         "colorTrc": null,
+         "colorSpace": null,
+         "colorRange": "tv",
+         "frameRate": 25.0,
+         "scanType": "progressive",
+         "pixelAspectRatio": "16:15",
+         "anamorphic": true,
+         "displayTitle": "480p",
+         "extendedDisplayTitle": "480p (MPEG2VIDEO)"
+        },
+        {
+         "id": 226733002,
+         "streamType": 2,
+         "codec": "ac3",
+         "index": 2,
+         "streamIdentifier": "129",
+         "channels": 2,
+         "audioChannelLayout": "stereo",
+         "samplingRate": 48000,
+         "bitDepth": null,
+         "selected": true,
+         "bitrate": 192,
+         "displayTitle": "Unknown (AC3 Stereo)",
+         "extendedDisplayTitle": "Unknown (AC3 Stereo)"
+        },
+        {
+         "id": 226733003,
+         "streamType": 2,
+         "codec": "ac3",
+         "index": 3,
+         "streamIdentifier": "128",
+         "channels": 2,
+         "audioChannelLayout": "stereo",
+         "samplingRate": 48000,
+         "bitDepth": null,
+         "bitrate": 192,
+         "displayTitle": "Unknown (AC3 Stereo)",
+         "extendedDisplayTitle": "Unknown (AC3 Stereo)"
+        }
+       ]
+      }
+     ],
+     "hasVoiceActivity": false,
+     "_chapters": [],
+     "_hash": "6bc0ac30f9c8790a8459152501a350406f778629",
+     "_probe": "25fa7c3aa8764ebd7af10541900807f3",
+     "_source": "usenet",
+     "_sid": "shows/Als.die.Tiere.den.Wald.verliessen.S03.Remastered.German.DL.COMPLETE.DVD-TSiNT/VTS_03_1.VOB.mpg",
+     "_path": "shows/Als.die.Tiere.den.Wald.verliessen.S03.Remastered.German.DL.COMPLETE.DVD-TSiNT/VTS_03_1.VOB.mpg",
+     "_folder": "",
+     "_release": "Als.die.Tiere.den.Wald.verliessen.S03.Remastered.German.DL.COMPLETE.DVD-TSiNT",
+     "_group": "shows/Als.die.Tiere.den.Wald.verliessen.S03.Remastered.German.DL.COMPLETE.DVD-TSiNT",
+     "_ids": {
+      "imdb": "tt0286336",
+      "tmdb": "188",
+      "tvdb": "74638"
+     },
+     "_placed": {
+      "kind": "episode"
+     }
+    },
+    {
+     "id": 22672000,
+     "duration": 58919,
+     "bitrate": 16630,
+     "width": 720,
+     "height": 576,
+     "aspectRatio": 1.33,
+     "audioChannels": 2,
+     "audioCodec": "ac3",
+     "videoCodec": "mpeg2video",
+     "videoResolution": "576",
+     "container": "mpeg",
+     "videoFrameRate": "PAL",
+     "videoProfile": "main",
+     "audioProfile": null,
+     "Part": [
+      {
+       "id": 2267200,
+       "key": "/library/parts/2267200/1797213678/file.mpg",
+       "duration": 58919,
+       "file": "/mnt/zurg_usenet/shows/Als.die.Tiere.den.Wald.verliessen.S01.Remastered.German.DL.COMPLETE.DVD-TSiNT/VTS_02_0.VOB.mpg",
+       "size": 20480,
+       "container": "mpeg",
+       "videoProfile": "main",
+       "audioProfile": null,
+       "Stream": [
+        {
+         "id": 226720001,
+         "streamType": 1,
+         "codec": "mpeg2video",
+         "index": 1,
+         "streamIdentifier": "480",
+         "width": 720,
+         "height": 576,
+         "profile": "main",
+         "level": 8,
+         "refFrames": null,
+         "bitDepth": 8,
+         "chromaSubsampling": "4:2:0",
+         "chromaLocation": null,
+         "codedHeight": null,
+         "codedWidth": null,
+         "codecID": null,
+         "colorPrimaries": null,
+         "colorTrc": null,
+         "colorSpace": "smpte170m",
+         "colorRange": "tv",
+         "frameRate": 25.0,
+         "scanType": "progressive",
+         "pixelAspectRatio": "16:15",
+         "anamorphic": true,
+         "bitrate": 8000,
+         "displayTitle": "480p",
+         "extendedDisplayTitle": "480p (MPEG2VIDEO)"
+        },
+        {
+         "id": 226720002,
+         "streamType": 2,
+         "codec": "ac3",
+         "index": 2,
+         "streamIdentifier": "128",
+         "channels": 2,
+         "audioChannelLayout": "stereo",
+         "samplingRate": 48000,
+         "bitDepth": null,
+         "selected": true,
+         "bitrate": 192,
+         "displayTitle": "Unknown (AC3 Stereo)",
+         "extendedDisplayTitle": "Unknown (AC3 Stereo)"
+        },
+        {
+         "id": 226720003,
+         "streamType": 3,
+         "canAutoSync": false,
+         "codec": "vobsub",
+         "index": 3,
+         "streamIdentifier": "32",
+         "displayTitle": "Unknown",
+         "extendedDisplayTitle": "Unknown (VOBSUB)",
+         "selected": true
+        }
+       ]
+      }
+     ],
+     "hasVoiceActivity": false,
+     "_chapters": [],
+     "_hash": "32770f9610375cc289162ec331f623cefc8b6279",
+     "_probe": "5346acc5943e1fda6aeb6662aedfb97e",
+     "_source": "usenet",
+     "_sid": "shows/Als.die.Tiere.den.Wald.verliessen.S01.Remastered.German.DL.COMPLETE.DVD-TSiNT/VTS_02_0.VOB.mpg",
+     "_path": "shows/Als.die.Tiere.den.Wald.verliessen.S01.Remastered.German.DL.COMPLETE.DVD-TSiNT/VTS_02_0.VOB.mpg",
+     "_folder": "",
+     "_release": "Als.die.Tiere.den.Wald.verliessen.S01.Remastered.German.DL.COMPLETE.DVD-TSiNT",
+     "_group": "shows/Als.die.Tiere.den.Wald.verliessen.S01.Remastered.German.DL.COMPLETE.DVD-TSiNT",
+     "_ids": {
+      "imdb": "tt0286336",
+      "tmdb": "188",
+      "tvdb": "74638"
+     },
+     "_placed": {
+      "kind": "episode"
+     }
+    }
+   ],
+   "_identity": "tmdb:188",
+   "_release": "The Animals of Farthing Wood (Season 1 - 1993)",
+   "_source": "rd",
+   "_sid": "shows/The Animals of Farthing Wood (Season 1 - 1993)/1x04 False Haven [Mux By Pippomix72].mkv",
+   "_path": "shows/The Animals of Farthing Wood (Season 1 - 1993)/1x04 False Haven [Mux By Pippomix72].mkv",
+   "_ids": {
+    "imdb": "tt0286336",
+    "tmdb": "188",
+    "tvdb": "74638"
+   },
+   "year": 1993,
+   "originallyAvailableAt": "1993-01-24",
+   "contentRating": "TV-Y7",
+   "Director": [
+    {
+     "tag": "Elphin Lloyd-Jones",
+     "tagKey": "f926b59ebc74ef9d232de5ff",
+     "id": 731941,
+     "filter": "director=731941"
+    }
+   ],
+   "Writer": [
+    {
+     "tag": "Gordon Harrison",
+     "tagKey": "5e1643efdf4678003f526309",
+     "role": "Storyboard",
+     "id": 414322,
+     "filter": "writer=414322"
+    },
+    {
+     "tag": "Sue Butterworth",
+     "tagKey": "5f28e1af99025e00419168c1",
+     "role": "Storyboard",
+     "id": 687780,
+     "filter": "writer=687780"
+    }
+   ],
+   "index": 4,
+   "parentIndex": 1,
+   "grandparentTitle": "The Animals of Farthing Wood",
+   "Guid": [
+    {
+     "id": "tmdb://11664"
+    }
+   ],
+   "_poster_url": "https://image.tmdb.org/t/p/w1280/d40dRgUmbfxNo2gDJqrw0XHnDw5.jpg",
+   "_identify": {
+    "confidence": "exact",
+    "source": "dmm hash",
+    "imdb": "tt0286336",
+    "tmdb": 188,
+    "plex": "plex://show/5d9c0801ba6eb9001fb992d4",
+    "disputed": null
+   },
+   "librarySectionID": 2,
+   "librarySectionTitle": "TV Shows",
+   "librarySectionKey": "/library/sections/2",
+   "parentRatingKey": "133155",
+   "parentKey": "/library/metadata/133155",
+   "parentTitle": "Season 1",
+   "parentThumb": "/library/metadata/133155/thumb/1791897222",
+   "grandparentRatingKey": "119134",
+   "grandparentKey": "/library/metadata/119134",
+   "grandparentThumb": "/library/metadata/119134/thumb/1791897222",
+   "grandparentArt": "/library/metadata/119134/art/1791897222",
+   "grandparentGuid": "plex://show/5d9c0801ba6eb9001fb992d4",
+   "parentGuid": "plex://season/5d9c094902391c001f5972cf",
+   "_own_content_rating": true,
+   "_art_url": "https://image.tmdb.org/t/p/w1280/u8hU5zQ16Mg0qNwp0FgolTVo99H.jpg",
+   "UltraBlurColors": {
+    "topLeft": "1a1a1e",
+    "topRight": "24242a",
+    "bottomRight": "15151a",
+    "bottomLeft": "1f1f26"
+   },
+   "grandparentSlug": "the-animals-of-farthing-wood",
+   "_scanned": true,
+   "_thumbFor": "https://image.tmdb.org/t/p/w1280/d40dRgUmbfxNo2gDJqrw0XHnDw5.jpg",
+   "_artFor": "https://image.tmdb.org/t/p/w1280/u8hU5zQ16Mg0qNwp0FgolTVo99H.jpg",
+   "_folder": "",
+   "_placed": {
+    "kind": "episode"
+   },
+   "_group": "shows/The Animals of Farthing Wood (Season 1 - 1993)",
+   "Role": [
+    {
+     "tag": "Sally Grace",
+     "tagKey": "5d7768663ab0e7001f5002d1",
+     "role": "Weasel (voice) / Owl (voice)",
+     "thumb": "https://metadata-static.plex.tv/3/people/3631641ea9fc29f034c8470dffa734fa.jpg",
+     "id": 872243,
+     "filter": "actor=872243"
+    },
+    {
+     "tag": "Ron Moody",
+     "tagKey": "5d776829e6d55c002040b381",
+     "role": "Badger (voice) / Toad (voice)",
+     "thumb": "https://metadata-static.plex.tv/3/people/39c42e213c5c4766a9c4eaff4324d102.jpg",
+     "id": 295684,
+     "filter": "actor=295684"
+    },
+    {
+     "tag": "Jeremy Barrett",
+     "tagKey": "5d9c0801ba6eb9001fb992ee",
+     "role": "Mole (voice) / Mr. Rabbit (voice) / Mr. Shrew (voice)",
+     "id": 77168,
+     "filter": "actor=77168"
+    },
+    {
+     "tag": "Stacy Jefferson",
+     "tagKey": "5d776877fb0d55001f5112f3",
+     "role": "Adder (voice) / Kestrel (voice)",
+     "id": 719061,
+     "filter": "actor=719061"
+    },
+    {
+     "tag": "Pamela Keevil Kral",
+     "tagKey": "67f90788ca6e1d1d735a7d95",
+     "role": "Mrs. Squirrel / Mrs. Hedgehog",
+     "id": 579650,
+     "filter": "actor=579650"
+    },
+    {
+     "tag": "Rupert Farley",
+     "tagKey": "5d7768283c3c2a001fbcb6b6",
+     "role": "Fox (voice) / Mr. Hare (voice) / Mr. Pheasant (voice)",
+     "thumb": "https://metadata-static.plex.tv/people/5d7768283c3c2a001fbcb6b6.jpg",
+     "id": 35492,
+     "filter": "actor=35492"
+    }
+   ],
+   "_described": 4,
+   "grandparentTheme": "/library/metadata/119134/theme/1794265087",
+   "_hash": "c32118aa9c563fe2848ee67a09fd0c44c68ddfc3"
+  },
+  "133155": {
+   "ratingKey": "133155",
+   "key": "/library/metadata/133155/children",
+   "type": "season",
+   "guid": "plex://season/5d9c094902391c001f5972cf",
+   "title": "Season 1",
+   "index": 1,
+   "parentIndex": 1,
+   "Guid": [
+    {
+     "id": "tmdb://614"
+    }
+   ],
+   "summary": "",
+   "parentRatingKey": "119134",
+   "parentKey": "/library/metadata/119134",
+   "parentTitle": "The Animals of Farthing Wood",
+   "parentGuid": "plex://show/5d9c0801ba6eb9001fb992d4",
+   "thumb": "/library/metadata/133155/thumb/1791897222",
+   "art": "/library/metadata/119134/art/1791897222",
+   "librarySectionID": 2,
+   "librarySectionTitle": "TV Shows",
+   "librarySectionKey": "/library/sections/2",
+   "addedAt": 1791730266,
+   "updatedAt": 1791730266,
+   "leafCount": 13,
+   "viewedLeafCount": 0,
+   "parentStudio": "Telemagination",
+   "parentYear": 1993,
+   "_poster_url": "https://image.tmdb.org/t/p/w342/cYcHWAzPD8X0wGGoK7lFZIyk1JI.jpg",
+   "_art_url": "https://image.tmdb.org/t/p/w1280/u8hU5zQ16Mg0qNwp0FgolTVo99H.jpg",
+   "UltraBlurColors": {
+    "topLeft": "1a1a1e",
+    "topRight": "24242a",
+    "bottomRight": "15151a",
+    "bottomLeft": "1f1f26"
+   },
+   "parentSlug": "the-animals-of-farthing-wood",
+   "_scanned": true,
+   "_thumbFor": "https://image.tmdb.org/t/p/w342/cYcHWAzPD8X0wGGoK7lFZIyk1JI.jpg",
+   "_artFor": "https://image.tmdb.org/t/p/w1280/u8hU5zQ16Mg0qNwp0FgolTVo99H.jpg",
+   "parentThumb": "/library/metadata/119134/thumb/1791897222",
+   "parentTheme": "/library/metadata/119134/theme/1794265087"
+  },
+  "119134": {
+   "ratingKey": "119134",
+   "key": "/library/metadata/119134/children",
+   "guid": "plex://show/5d9c0801ba6eb9001fb992d4",
+   "type": "show",
+   "title": "The Animals of Farthing Wood",
+   "summary": "The Animals of Farthing Wood is an animated series created by the European Broadcasting Union between 1992 and 1995 and based on the series of books written by Colin Dann. It was produced by Telemagination, based in London, and La Fabrique, based in Montpellier in France, but also aired in other European countries. The first countries to air the series were Germany and the United Kingdom, in January 1993.",
+   "year": 1993,
+   "thumb": "/library/metadata/119134/thumb/1791897222",
+   "art": "/library/metadata/119134/art/1791897222",
+   "librarySectionID": 2,
+   "librarySectionTitle": "TV Shows",
+   "librarySectionKey": "/library/sections/2",
+   "addedAt": 1791675614,
+   "updatedAt": 1791675614,
+   "childCount": 2,
+   "leafCount": 26,
+   "viewedLeafCount": 0,
+   "contentRating": "TV-Y7",
+   "studio": "Telemagination",
+   "Genre": [
+    {
+     "tag": "Family",
+     "id": 334175,
+     "filter": "genre=334175"
+    },
+    {
+     "tag": "Animation",
+     "id": 16771,
+     "filter": "genre=16771"
+    },
+    {
+     "tag": "Kids",
+     "id": 717119,
+     "filter": "genre=717119"
+    }
+   ],
+   "audienceRating": 8.2,
+   "Guid": [
+    {
+     "id": "imdb://tt0286336"
+    },
+    {
+     "id": "tmdb://188"
+    }
+   ],
+   "_poster_url": "https://image.tmdb.org/t/p/w342/aRKM4v1j46jxtHR3wfbNTUrYg0T.jpg",
+   "_art_url": "https://image.tmdb.org/t/p/w1280/u8hU5zQ16Mg0qNwp0FgolTVo99H.jpg",
+   "Location": [
+    {
+     "path": "/mnt/zurg/shows/The Animals of Farthing Wood"
+    },
+    {
+     "path": "/mnt/zurg/shows/The Animals of Farthing Wood (Season 1 - 1993)"
+    },
+    {
+     "path": "/mnt/zurg_usenet/shows/Als.die.Tiere.den.Wald.verliessen.S02E07.German.FS.AAC.480p.DVDRip.x264-Tsundere"
+    },
+    {
+     "path": "/mnt/zurg_usenet/shows/Als.die.Tiere.den.Wald.verliessen.S03E06.German.REMASTERED.FS.DVDRip.x264-TVARCHiV/n9Xn039XlJ1uDIpcbuLmGm9uwxzEho.part01.rar"
+    },
+    {
+     "path": "/mnt/zurg_usenet/shows/Als.die.Tiere.den.Wald.verliessen.S02E09.German.FS.AAC.480p.DVDRip.x264-Tsundere"
+    },
+    {
+     "path": "/mnt/zurg_usenet/shows/Als.die.Tiere.den.Wald.verliessen.S03E07.German.FS.AAC.480p.DVDRip.x264-Tsundere"
+    },
+    {
+     "path": "/mnt/zurg_usenet/shows/Als.die.Tiere.den.Wald.verliessen.S03E09.German.FS.AAC.480p.DVDRip.x264-Tsundere"
+    },
+    {
+     "path": "/mnt/zurg_usenet/shows/Als.die.Tiere.den.Wald.verliessen.S03E08.German.FS.AAC.480p.DVDRip.x264-Tsundere"
+    },
+    {
+     "path": "/mnt/zurg_usenet/shows/Als.die.Tiere.den.Wald.verliessen.S02E11.German.FS.AAC.480p.DVDRip.x264-Tsundere"
+    },
+    {
+     "path": "/mnt/zurg_usenet/shows/Als.die.Tiere.den.Wald.verliessen.S02E13.German.FS.AAC.480p.DVDRip.x264-Tsundere"
+    },
+    {
+     "path": "/mnt/zurg_usenet/shows/Als.die.Tiere.den.Wald.verliessen.S03E06.German.FS.AAC.480p.DVDRip.x264-Tsundere"
+    },
+    {
+     "path": "/mnt/zurg_usenet/shows/Als.die.Tiere.den.Wald.verliessen.S02E01.German.FS.AAC.480p.DVDRip.x264-Tsundere"
+    },
+    {
+     "path": "/mnt/zurg_usenet/shows/Als.die.Tiere.den.Wald.verliessen.S03E10.German.FS.AAC.480p.DVDRip.x264-Tsundere"
+    },
+    {
+     "path": "/mnt/zurg_usenet/shows/Als.die.Tiere.den.Wald.verliessen.S02E02.German.FS.AAC.480p.DVDRip.x264-Tsundere"
+    },
+    {
+     "path": "/mnt/zurg_usenet/shows/Als.die.Tiere.den.Wald.verliessen.S03E05.German.FS.AAC.480p.DVDRip.x264-Tsundere"
+    },
+    {
+     "path": "/mnt/zurg_usenet/shows/Als.die.Tiere.den.Wald.verliessen.S02E03.German.FS.AAC.480p.DVDRip.x264-Tsundere"
+    },
+    {
+     "path": "/mnt/zurg_usenet/shows/Als.die.Tiere.den.Wald.verliessen.S03E04.German.FS.AAC.480p.DVDRip.x264-Tsundere"
+    },
+    {
+     "path": "/mnt/zurg_usenet/shows/Als.die.Tiere.den.Wald.verliessen.S02E06.German.FS.AAC.480p.DVDRip.x264-Tsundere"
+    },
+    {
+     "path": "/mnt/zurg_usenet/shows/Als.die.Tiere.den.Wald.verliessen.S02E12.German.FS.AAC.480p.DVDRip.x264-Tsundere"
+    },
+    {
+     "path": "/mnt/zurg_usenet/shows/Als.die.Tiere.den.Wald.verliessen.S03E01.German.FS.AAC.480p.DVDRip.x264-Tsundere"
+    },
+    {
+     "path": "/mnt/zurg_usenet/shows/Als.die.Tiere.den.Wald.verliessen.S02E04.German.FS.AAC.480p.DVDRip.x264-Tsundere"
+    },
+    {
+     "path": "/mnt/zurg_usenet/shows/Als.die.Tiere.den.Wald.verliessen.S03E03.German.FS.AAC.480p.DVDRip.x264-Tsundere"
+    },
+    {
+     "path": "/mnt/zurg_usenet/shows/Als.die.Tiere.den.Wald.verliessen.S03E11.German.FS.AAC.480p.DVDRip.x264-Tsundere"
+    },
+    {
+     "path": "/mnt/zurg_usenet/shows/Als.die.Tiere.den.Wald.verliessen.S02E10.German.FS.AAC.480p.DVDRip.x264-Tsundere"
+    },
+    {
+     "path": "/mnt/zurg_usenet/shows/Als.die.Tiere.den.Wald.verliessen.S02E08.German.FS.AAC.480p.DVDRip.x264-Tsundere"
+    },
+    {
+     "path": "/mnt/zurg_usenet/shows/Als.die.Tiere.den.Wald.verliessen.S03E13.German.FS.AAC.480p.DVDRip.x264-Tsundere"
+    },
+    {
+     "path": "/mnt/zurg_usenet/shows/Als.die.Tiere.den.Wald.verliessen.S03E12.German.FS.AAC.480p.DVDRip.x264-Tsundere"
+    },
+    {
+     "path": "/mnt/zurg_usenet/shows/Als.die.Tiere.den.Wald.verliessen.S03E02.German.FS.AAC.480p.DVDRip.x264-Tsundere"
+    },
+    {
+     "path": "/mnt/zurg_usenet/shows/Als.die.Tiere.den.Wald.verliessen.S02E05.German.FS.AAC.480p.DVDRip.x264-Tsundere"
+    },
+    {
+     "path": "/mnt/zurg_usenet/shows/The.Animals.Of.Farthing.Wood.S01E04.PROPER.DVDRip.XviD-aAF/aaf-aofwps01e04.rar"
+    },
+    {
+     "path": "/mnt/zurg_usenet/shows/The.Animals.Of.Farthing.Wood.S01E10.PROPER.DVDRip.XviD-aAF/aaf-aofwps01e10.rar"
+    },
+    {
+     "path": "/mnt/zurg_usenet/shows/The.Animals.Of.Farthing.Wood.S01E12.PROPER.DVDRip.XviD-aAF/aaf-aofwps01e12.rar"
+    },
+    {
+     "path": "/mnt/zurg_usenet/shows/The.Animals.Of.Farthing.Wood.S01E08.PROPER.DVDRip.XviD-aAF/aaf-aofwps01e08.rar"
+    },
+    {
+     "path": "/mnt/zurg_usenet/shows/The.Animals.Of.Farthing.Wood.S01E06.PROPER.DVDRip.XviD-aAF/aaf-aofwps01e06.rar"
+    },
+    {
+     "path": "/mnt/zurg_usenet/shows/The.Animals.Of.Farthing.Wood.S01E09.PROPER.DVDRip.XviD-aAF/aaf-aofwps01e09.rar"
+    },
+    {
+     "path": "/mnt/zurg_usenet/shows/The.Animals.Of.Farthing.Wood.S01E05.PROPER.DVDRip.XviD-aAF/aaf-aofwps01e05.rar"
+    },
+    {
+     "path": "/mnt/zurg_usenet/shows/The.Animals.Of.Farthing.Wood.S01E03.PROPER.DVDRip.XviD-aAF/aaf-aofwps01e03.rar"
+    },
+    {
+     "path": "/mnt/zurg_usenet/shows/The.Animals.Of.Farthing.Wood.S01E11.PROPER.DVDRip.XviD-aAF/aaf-aofwps01e11.rar"
+    },
+    {
+     "path": "/mnt/zurg_usenet/shows/The.Animals.Of.Farthing.Wood.S01E01.PROPER.DVDRip.XviD-aAF/aaf-aofwps01e01.rar"
+    },
+    {
+     "path": "/mnt/zurg_usenet/shows/The.Animals.Of.Farthing.Wood.S01E13.PROPER.DVDRip.XviD-aAF/aaf-aofwps01e13.rar"
+    },
+    {
+     "path": "/mnt/zurg_usenet/shows/The.Animals.Of.Farthing.Wood.S01E07.PROPER.DVDRip.XviD-aAF/aaf-aofwps01e07.rar"
+    },
+    {
+     "path": "/mnt/zurg_usenet/shows/The.Animals.Of.Farthing.Wood.S01E02.PROPER.DVDRip.XviD-aAF/aaf-aofwps01e02.rar"
+    },
+    {
+     "path": "/mnt/zurg_usenet/recent/Als.die.Tiere.den.Wald.verliessen.S01E03.German.FS.AAC.480p.DVDRip.x264-Tsundere"
+    },
+    {
+     "path": "/mnt/zurg_usenet/recent/Als.die.Tiere.den.Wald.verliessen.S01E04.German.FS.AAC.480p.DVDRip.x264-Tsundere"
+    },
+    {
+     "path": "/mnt/zurg_usenet/recent/Als.die.Tiere.den.Wald.verliessen.S01E06.German.FS.AAC.480p.DVDRip.x264-Tsundere"
+    },
+    {
+     "path": "/mnt/zurg_usenet/recent/Als.die.Tiere.den.Wald.verliessen.S01E12.German.FS.AAC.480p.DVDRip.x264-Tsundere"
+    },
+    {
+     "path": "/mnt/zurg_usenet/recent/Als.die.Tiere.den.Wald.verliessen.S01E01.German.FS.AAC.480p.DVDRip.x264-Tsundere"
+    },
+    {
+     "path": "/mnt/zurg_usenet/recent/Als.die.Tiere.den.Wald.verliessen.S01E07.German.FS.AAC.480p.DVDRip.x264-Tsundere"
+    },
+    {
+     "path": "/mnt/zurg_usenet/recent/Als.die.Tiere.den.Wald.verliessen.S01E08.German.FS.AAC.480p.DVDRip.x264-Tsundere"
+    },
+    {
+     "path": "/mnt/zurg_usenet/recent/Als.die.Tiere.den.Wald.verliessen.S01E09.German.FS.AAC.480p.DVDRip.x264-Tsundere"
+    },
+    {
+     "path": "/mnt/zurg_usenet/recent/Als.die.Tiere.den.Wald.verliessen.S01E11.German.FS.AAC.480p.DVDRip.x264-Tsundere"
+    },
+    {
+     "path": "/mnt/zurg_usenet/recent/Als.die.Tiere.den.Wald.verliessen.S01E13.German.FS.AAC.480p.DVDRip.x264-Tsundere"
+    },
+    {
+     "path": "/mnt/zurg_usenet/recent/Als.die.Tiere.den.Wald.verliessen.S01E02.German.FS.AAC.480p.DVDRip.x264-Tsundere"
+    },
+    {
+     "path": "/mnt/zurg_usenet/recent/Als.die.Tiere.den.Wald.verliessen.S01E05.German.FS.AAC.480p.DVDRip.x264-Tsundere"
+    },
+    {
+     "path": "/mnt/zurg_usenet/recent/Als.die.Tiere.den.Wald.verliessen.S01E10.German.FS.AAC.480p.DVDRip.x264-Tsundere"
+    },
+    {
+     "path": "/mnt/zurg_usenet/shows/Als.die.Tiere.den.Wald.verliessen.S01E01.German.FS.AAC.480p.DVDRip.x264-Tsundere"
+    },
+    {
+     "path": "/mnt/zurg_usenet/shows/Als.die.Tiere.den.Wald.verliessen.S01E02.German.FS.AAC.480p.DVDRip.x264-Tsundere"
+    },
+    {
+     "path": "/mnt/zurg_usenet/shows/Als.die.Tiere.den.Wald.verliessen.S01E03.German.FS.AAC.480p.DVDRip.x264-Tsundere"
+    },
+    {
+     "path": "/mnt/zurg_usenet/shows/Als.die.Tiere.den.Wald.verliessen.S01E04.German.FS.AAC.480p.DVDRip.x264-Tsundere"
+    },
+    {
+     "path": "/mnt/zurg_usenet/shows/Als.die.Tiere.den.Wald.verliessen.S01E05.German.FS.AAC.480p.DVDRip.x264-Tsundere"
+    },
+    {
+     "path": "/mnt/zurg_usenet/shows/Als.die.Tiere.den.Wald.verliessen.S01E06.German.FS.AAC.480p.DVDRip.x264-Tsundere"
+    },
+    {
+     "path": "/mnt/zurg_usenet/shows/Als.die.Tiere.den.Wald.verliessen.S01E07.German.FS.AAC.480p.DVDRip.x264-Tsundere"
+    },
+    {
+     "path": "/mnt/zurg_usenet/shows/Als.die.Tiere.den.Wald.verliessen.S01E08.German.FS.AAC.480p.DVDRip.x264-Tsundere"
+    },
+    {
+     "path": "/mnt/zurg_usenet/shows/Als.die.Tiere.den.Wald.verliessen.S01E09.German.FS.AAC.480p.DVDRip.x264-Tsundere"
+    },
+    {
+     "path": "/mnt/zurg_usenet/shows/Als.die.Tiere.den.Wald.verliessen.S01E10.German.FS.AAC.480p.DVDRip.x264-Tsundere"
+    },
+    {
+     "path": "/mnt/zurg_usenet/shows/Als.die.Tiere.den.Wald.verliessen.S01E11.German.FS.AAC.480p.DVDRip.x264-Tsundere"
+    },
+    {
+     "path": "/mnt/zurg_usenet/shows/Als.die.Tiere.den.Wald.verliessen.S01E12.German.FS.AAC.480p.DVDRip.x264-Tsundere"
+    },
+    {
+     "path": "/mnt/zurg_usenet/shows/Als.die.Tiere.den.Wald.verliessen.S01E13.German.FS.AAC.480p.DVDRip.x264-Tsundere"
+    },
+    {
+     "path": "/mnt/zurg_usenet/shows/Als.die.Tiere.den.Wald.verliessen.S03.Remastered.German.DL.COMPLETE.DVD-TSiNT"
+    },
+    {
+     "path": "/mnt/zurg_usenet/shows/Als.die.Tiere.den.Wald.verliessen.S01.Remastered.German.DL.COMPLETE.DVD-TSiNT"
+    },
+    {
+     "path": "/mnt/zurg_usenet/shows/Als.die.Tiere.den.Wald.verliessen.S03E06.Die.German.DL.FS.DVDRiP.XviD-GDR/Gv9ZHgtVzzmHZDQmecBZB1kvrauP.part1.rar"
+    },
+    {
+     "path": "/mnt/zurg_usenet/shows/Als.die.Tiere.den.Wald.verliessen.S03E06.German.DL.AC3.DVDRiP.x264-RKRC/RnoyFF9p8RlImcKktnOpxYgdidcV.part1.rar"
+    }
+   ],
+   "slug": "the-animals-of-farthing-wood",
+   "Rating": [
+    {
+     "image": "imdb://image.rating",
+     "type": "audience",
+     "value": 8.3
+    },
+    {
+     "image": "themoviedb://image.rating",
+     "type": "audience",
+     "value": 8.2
+    }
+   ],
+   "audienceRatingImage": "themoviedb://image.rating",
+   "UltraBlurColors": {
+    "topLeft": "1a1a1e",
+    "topRight": "24242a",
+    "bottomRight": "15151a",
+    "bottomLeft": "1f1f26"
+   },
+   "titleSort": "Animals of Farthing Wood",
+   "index": 1,
+   "_identity": "tmdb:188",
+   "_scanned": true,
+   "_thumbFor": "https://image.tmdb.org/t/p/w342/aRKM4v1j46jxtHR3wfbNTUrYg0T.jpg",
+   "_artFor": "https://image.tmdb.org/t/p/w1280/u8hU5zQ16Mg0qNwp0FgolTVo99H.jpg",
+   "_titleGuid": "plex://show/5d9c0801ba6eb9001fb992d4",
+   "_described": 4,
+   "_theme_url": "https://tvthemes.plexapp.com/74638.mp3",
+   "_squareArt_url": "https://metadata-static.plex.tv/8/gracenote/8278507b24f432164c3daaff84b7a9e5.jpg",
+   "theme": "/library/metadata/119134/theme/1794265087",
+   "_themeFor": "https://tvthemes.plexapp.com/74638.mp3",
+   "_squareArt": "/library/metadata/119134/squareArt/1794265087",
+   "_squareArtFor": "https://metadata-static.plex.tv/8/gracenote/8278507b24f432164c3daaff84b7a9e5.jpg",
+   "Network": [
+    {
+     "tag": "BBC One",
+     "id": 724014,
+     "filter": "network=724014"
+    }
+   ],
+   "Role": [
+    {
+     "tag": "Ron Moody",
+     "tagKey": "5d776829e6d55c002040b381",
+     "role": "Badger (voice) / Toad (voice)",
+     "thumb": "https://metadata-static.plex.tv/3/people/39c42e213c5c4766a9c4eaff4324d102.jpg",
+     "id": 295684,
+     "filter": "actor=295684"
+    },
+    {
+     "tag": "Rupert Farley",
+     "tagKey": "5d7768283c3c2a001fbcb6b6",
+     "role": "Fox (voice) / Mr. Hare (voice)",
+     "thumb": "https://metadata-static.plex.tv/people/5d7768283c3c2a001fbcb6b6.jpg",
+     "id": 35492,
+     "filter": "actor=35492"
+    },
+    {
+     "tag": "Stacy Jefferson",
+     "tagKey": "5d776877fb0d55001f5112f3",
+     "role": "Adder (voice) / Vixen (voice)",
+     "id": 719061,
+     "filter": "actor=719061"
+    },
+    {
+     "tag": "Jeremy Barrett",
+     "tagKey": "5d9c0801ba6eb9001fb992ee",
+     "role": "Mole (voice) / Mr. Rabbit (voice) / Mr. Shrew (voice)",
+     "id": 77168,
+     "filter": "actor=77168"
+    },
+    {
+     "tag": "Sally Grace",
+     "tagKey": "5d7768663ab0e7001f5002d1",
+     "role": "Weasel (voice) / Owl (voice)",
+     "thumb": "https://metadata-static.plex.tv/3/people/3631641ea9fc29f034c8470dffa734fa.jpg",
+     "id": 872243,
+     "filter": "actor=872243"
+    },
+    {
+     "tag": "Pamela Keevil Kral",
+     "tagKey": "67f90788ca6e1d1d735a7d95",
+     "role": "Mrs. Squirrel (voice) / Speedy (voice)",
+     "id": 579650,
+     "filter": "actor=579650"
+    },
+    {
+     "tag": "Jon Glover",
+     "tagKey": "5d7769cb594b2b001e6aa112",
+     "role": "Scarface (voice)",
+     "thumb": "https://metadata-static.plex.tv/people/5d7769cb594b2b001e6aa112.jpg",
+     "id": 12242,
+     "filter": "actor=12242"
+    }
+   ]
+  },
+  "226407": {
+   "ratingKey": "226407",
+   "key": "/library/metadata/226407",
+   "guid": "local://226407",
+   "type": "episode",
+   "title": "Episode 1",
+   "summary": "After a young male is transported to the future, he teams up and works with a team of friends who work at a delivery company. Together, they travel on countless adventures where they learn more about each other and get into situations that could have terrible consequences.",
+   "duration": 1296864,
+   "addedAt": 1797198364,
+   "updatedAt": 1797213723,
+   "thumb": "/library/metadata/226407/thumb/1797213724",
+   "art": "/library/metadata/135418/art/1797213723",
+   "Media": [
+    {
+     "id": 22640700,
+     "duration": 1296864,
+     "bitrate": 3271,
+     "width": 1280,
+     "height": 720,
+     "aspectRatio": 1.78,
+     "audioChannels": 6,
+     "audioCodec": "eac3",
+     "videoCodec": "h264",
+     "videoResolution": "720",
+     "container": "mkv",
+     "videoFrameRate": "24p",
+     "videoProfile": "high",
+     "audioProfile": null,
+     "Part": [
+      {
+       "id": 2264100,
+       "key": "/library/parts/2264100/1797198364/file.mkv",
+       "duration": 1296864,
+       "file": "/mnt/zurg/shows/Futurama HD PL/Futurama.s06e04.pl.mkv",
+       "size": 530252507,
+       "container": "mkv",
+       "videoProfile": "high",
+       "audioProfile": null,
+       "Stream": [
+        {
+         "id": 226410001,
+         "streamType": 1,
+         "codec": "h264",
+         "index": 0,
+         "streamIdentifier": null,
+         "width": 1280,
+         "height": 720,
+         "profile": "high",
+         "level": 31,
+         "refFrames": null,
+         "bitDepth": 8,
+         "chromaSubsampling": "4:2:0",
+         "chromaLocation": null,
+         "codedHeight": null,
+         "codedWidth": null,
+         "codecID": null,
+         "colorPrimaries": null,
+         "colorTrc": null,
+         "colorSpace": "bt709",
+         "colorRange": "tv",
+         "frameRate": 23.976,
+         "scanType": "progressive",
+         "default": true,
+         "displayTitle": "720p",
+         "extendedDisplayTitle": "720p (H.264)"
+        },
+        {
+         "id": 226410002,
+         "streamType": 2,
+         "codec": "eac3",
+         "index": 1,
+         "streamIdentifier": null,
+         "channels": 6,
+         "audioChannelLayout": "5.1(side)",
+         "samplingRate": 48000,
+         "bitDepth": null,
+         "selected": true,
+         "default": true,
+         "language": "polski",
+         "languageCode": "pol",
+         "languageTag": "pl",
+         "bitrate": 256,
+         "displayTitle": "polski (EAC3 5.1)",
+         "extendedDisplayTitle": "polski (EAC3 5.1)"
+        }
+       ],
+       "_source": "rd",
+       "_sid": "shows/Futurama HD PL/Futurama.s06e04.pl.mkv",
+       "_path": "shows/Futurama HD PL/Futurama.s06e04.pl.mkv",
+       "_probe": "64e305f74506fdbfeb6b8a71a5cb3ba5",
+       "_bitrate": 3271
+      }
+     ],
+     "hasVoiceActivity": false,
+     "_chapters": [],
+     "_hash": "20584226dce2b546a784566b6c2bcef2fdacdb8b",
+     "_probe": "64e305f74506fdbfeb6b8a71a5cb3ba5",
+     "_source": "rd",
+     "_sid": "shows/Futurama HD PL/Futurama.s06e04.pl.mkv",
+     "_path": "shows/Futurama HD PL/Futurama.s06e04.pl.mkv",
+     "_folder": "S06",
+     "_release": "Futurama HD PL",
+     "_group": "shows/Futurama HD PL",
+     "_ids": {
+      "imdb": "tt0149460",
+      "tmdb": "615",
+      "tvdb": "73871"
+     },
+     "_placed": {
+      "kind": "episode"
+     }
+    }
+   ],
+   "_identity": "tmdb:615",
+   "_release": "Futurama HD PL",
+   "_hash": "20584226dce2b546a784566b6c2bcef2fdacdb8b",
+   "_source": "rd",
+   "_sid": "shows/Futurama HD PL/Futurama.s06e04.pl.mkv",
+   "_path": "shows/Futurama HD PL/Futurama.s06e04.pl.mkv",
+   "_ids": {
+    "imdb": "tt0149460",
+    "tmdb": "615",
+    "tvdb": "73871"
+   },
+   "_group": "shows/Futurama HD PL",
+   "_folder": "S06",
+   "_placed": {
+    "kind": "episode"
+   },
+   "_generatedTitle": true,
+   "year": 1999,
+   "originallyAvailableAt": "1999-03-28",
+   "contentRating": "TV-14",
+   "_poster_url": "https://image.tmdb.org/t/p/original/4xKG4S1IyLIglHbCYGJDsptgQNh.jpg",
+   "_described": 4,
+   "_identify": {
+    "source": "placed",
+    "imdb": "tt0149460",
+    "tmdb": 615,
+    "plex": "plex://show/5d9c0819cb3ffa001f1b207c"
+   },
+   "index": 1,
+   "parentIndex": 0,
+   "librarySectionID": 2,
+   "librarySectionTitle": "TV Shows",
+   "librarySectionKey": "/library/sections/2",
+   "parentRatingKey": "226415",
+   "parentKey": "/library/metadata/226415",
+   "parentTitle": "Specials",
+   "parentThumb": "/library/metadata/226415/thumb/1797198365",
+   "grandparentRatingKey": "135418",
+   "grandparentKey": "/library/metadata/135418",
+   "grandparentTitle": "Futurama",
+   "grandparentThumb": "/library/metadata/135418/thumb/1791897222",
+   "grandparentArt": "/library/metadata/135418/art/1791897222",
+   "grandparentGuid": "plex://show/5d9c0819cb3ffa001f1b207c",
+   "parentGuid": "plex://season/65dcb21029624af2f7e6c896",
+   "_own_content_rating": true,
+   "_art_url": "https://image.tmdb.org/t/p/original/4xKG4S1IyLIglHbCYGJDsptgQNh.jpg",
+   "UltraBlurColors": {
+    "topLeft": "1a1a1e",
+    "topRight": "24242a",
+    "bottomRight": "15151a",
+    "bottomLeft": "1f1f26"
+   },
+   "grandparentSlug": "futurama",
+   "_scanned": true,
+   "_thumbFor": "https://image.tmdb.org/t/p/original/4xKG4S1IyLIglHbCYGJDsptgQNh.jpg",
+   "_artFor": "https://image.tmdb.org/t/p/original/4xKG4S1IyLIglHbCYGJDsptgQNh.jpg"
+  },
+  "226415": {
+   "ratingKey": "226415",
+   "key": "/library/metadata/226415/children",
+   "type": "season",
+   "guid": "plex://season/65dcb21029624af2f7e6c896",
+   "title": "Specials",
+   "index": 0,
+   "parentIndex": 1,
+   "Guid": [
+    {
+     "id": "tmdb://1874"
+    },
+    {
+     "id": "tvdb://21333"
+    }
+   ],
+   "summary": "Special installments of the series.",
+   "parentRatingKey": "135418",
+   "parentKey": "/library/metadata/135418",
+   "parentTitle": "Futurama",
+   "parentThumb": "/library/metadata/135418/thumb/1797198364",
+   "parentGuid": "plex://show/5d9c0819cb3ffa001f1b207c",
+   "thumb": "/library/metadata/226415/thumb/1797198365",
+   "art": "/library/metadata/135418/art/1797198364",
+   "librarySectionID": 2,
+   "librarySectionTitle": "TV Shows",
+   "librarySectionKey": "/library/sections/2",
+   "addedAt": 1797198364,
+   "updatedAt": 1797198364,
+   "leafCount": 8,
+   "viewedLeafCount": 0,
+   "parentStudio": "20th Century Fox Television",
+   "parentYear": 1999,
+   "_poster_url": "https://image.tmdb.org/t/p/original/k4MbPg0Tp3vSptVdXGxkiqDOD90.jpg",
+   "_art_url": "https://image.tmdb.org/t/p/original/4xKG4S1IyLIglHbCYGJDsptgQNh.jpg",
+   "UltraBlurColors": {
+    "topLeft": "1a1a1e",
+    "topRight": "24242a",
+    "bottomRight": "15151a",
+    "bottomLeft": "1f1f26"
+   },
+   "parentSlug": "futurama",
+   "_scanned": true,
+   "_thumbFor": "https://image.tmdb.org/t/p/original/k4MbPg0Tp3vSptVdXGxkiqDOD90.jpg",
+   "_artFor": "https://image.tmdb.org/t/p/original/4xKG4S1IyLIglHbCYGJDsptgQNh.jpg"
+  },
+  "135418": {
+   "ratingKey": "135418",
+   "key": "/library/metadata/135418/children",
+   "guid": "plex://show/5d9c0819cb3ffa001f1b207c",
+   "type": "show",
+   "title": "Futurama",
+   "summary": "The adventures of a late-20th-century New York City pizza delivery boy, Philip J. Fry, who, after being unwittingly cryogenically frozen for one thousand years, finds employment at Planet Express, an interplanetary delivery company in the retro-futuristic 31st century.",
+   "year": 1999,
+   "thumb": "/library/metadata/135418/thumb/1791897222",
+   "art": "/library/metadata/135418/art/1791897222",
+   "librarySectionID": 2,
+   "librarySectionTitle": "TV Shows",
+   "librarySectionKey": "/library/sections/2",
+   "addedAt": 1791658211,
+   "updatedAt": 1791741075,
+   "childCount": 1,
+   "leafCount": 1,
+   "viewedLeafCount": 0,
+   "contentRating": "12",
+   "studio": "20th Century Fox Television",
+   "Genre": [
+    {
+     "tag": "Animation",
+     "id": 16771,
+     "filter": "genre=16771"
+    },
+    {
+     "tag": "Comedy",
+     "id": 244689,
+     "filter": "genre=244689"
+    },
+    {
+     "tag": "Sci-Fi & Fantasy",
+     "id": 553114,
+     "filter": "genre=553114"
+    }
+   ],
+   "Country": [
+    {
+     "tag": "United States of America",
+     "id": 387550,
+     "filter": "country=387550"
+    }
+   ],
+   "Role": [
+    {
+     "tag": "Billy West",
+     "tagKey": "5d77682a103a2d001f5653a4",
+     "role": "Fry / Professor Farnsworth / Zoidberg / Zapp Brannigan (voice)",
+     "thumb": "https://metadata-static.plex.tv/4/people/4d4ea6c41efbeb973a107d75bea1df5a.jpg",
+     "id": 891484,
+     "filter": "actor=891484"
+    },
+    {
+     "tag": "Katey Sagal",
+     "tagKey": "5d77684485719b001f3a6865",
+     "role": "Leela (voice)",
+     "thumb": "https://metadata-static.plex.tv/c/people/c0a6c0204992938fe969b9191e81d8d2.jpg",
+     "id": 235144,
+     "filter": "actor=235144"
+    },
+    {
+     "tag": "John DiMaggio",
+     "tagKey": "5d7768256f4521001ea989ff",
+     "role": "Bender (voice)",
+     "thumb": "https://metadata-static.plex.tv/0/people/0a945543418d442fea7ae4948b2a2fda.jpg",
+     "id": 193218,
+     "filter": "actor=193218"
+    },
+    {
+     "tag": "Tress MacNeille",
+     "tagKey": "5d7768267e9a3c0020c6ab13",
+     "role": "Mom (voice)",
+     "thumb": "https://metadata-static.plex.tv/3/people/35789c0b249ce651330a7ccc5d5e6ec0.jpg",
+     "id": 797216,
+     "filter": "actor=797216"
+    },
+    {
+     "tag": "Maurice LaMarche",
+     "tagKey": "5d776827880197001ec90a8a",
+     "role": "Morbo / Kif Kroker (voice)",
+     "thumb": "https://metadata-static.plex.tv/7/people/7ef61d0ba49c2a22ab6040875d58c367.jpg",
+     "id": 95071,
+     "filter": "actor=95071"
+    },
+    {
+     "tag": "Lauren Tom",
+     "tagKey": "5d77682b6f4521001ea99f77",
+     "role": "Amy Wong (voice)",
+     "thumb": "https://metadata-static.plex.tv/6/people/6900145e1296a7ff2b082509baf9e43c.jpg",
+     "id": 775619,
+     "filter": "actor=775619"
+    },
+    {
+     "tag": "Phil LaMarr",
+     "tagKey": "5d776827103a2d001f564619",
+     "role": "Hermes Conrad (voice)",
+     "thumb": "https://metadata-static.plex.tv/e/people/e37f3a5764a078ff3c3ecbb18b32b5c8.jpg",
+     "id": 116950,
+     "filter": "actor=116950"
+    },
+    {
+     "tag": "David Herman",
+     "tagKey": "5d77682a961905001eb91e4a",
+     "role": "Scruffy (voice)",
+     "thumb": "https://metadata-static.plex.tv/f/people/f32d1a783cc69a50c7bc62b5a953e055.jpg",
+     "id": 157719,
+     "filter": "actor=157719"
+    },
+    {
+     "tag": "Frank Welker",
+     "tagKey": "5d7768255af944001f1f63df",
+     "role": "Nibbler (voice)",
+     "thumb": "https://metadata-static.plex.tv/a/people/ab695f1e23f3dbe35bbcdf543c870409.jpg",
+     "id": 806141,
+     "filter": "actor=806141"
+    },
+    {
+     "tag": "Dawnn Lewis",
+     "tagKey": "5d7768476f4521001ea9fa15",
+     "role": "LaBarbara Conrad (voice)",
+     "thumb": "https://metadata-static.plex.tv/9/people/9966d9fe43e7b0f60e5b6db5272c9888.jpg",
+     "id": 722340,
+     "filter": "actor=722340"
+    },
+    {
+     "tag": "Kath Soucie",
+     "tagKey": "5d77683454f42c001f8c427b",
+     "role": "Cubert Farnsworth (voice)",
+     "thumb": "https://metadata-static.plex.tv/e/people/ec73c802796166b10f9712e245b89e9b.jpg",
+     "id": 447789,
+     "filter": "actor=447789"
+    },
+    {
+     "tag": "Tom Kenny",
+     "tagKey": "5d776829103a2d001f564c0c",
+     "role": "The Masked Unit / Abner Doubledeal (voice)",
+     "thumb": "https://metadata-static.plex.tv/7/people/7a7654471f4b87c2f8ce757357e860b5.jpg",
+     "id": 845082,
+     "filter": "actor=845082"
+    },
+    {
+     "tag": "Kevin Michael Richardson",
+     "tagKey": "5d776829999c64001ec2cf7f",
+     "role": "URL (voice)",
+     "thumb": "https://metadata-static.plex.tv/2/people/22c120822600c2d039c72b81c9b18560.jpg",
+     "id": 378693,
+     "filter": "actor=378693"
+    },
+    {
+     "tag": "Dan Castellaneta",
+     "tagKey": "5d7768267e9a3c0020c6ab0c",
+     "role": "Robot Devil (voice)",
+     "thumb": "https://metadata-static.plex.tv/3/people/307d680de600bd5903167c20ffa494e1.jpg",
+     "id": 487624,
+     "filter": "actor=487624"
+    },
+    {
+     "tag": "George Takei",
+     "tagKey": "5d7768253c3c2a001fbca9e7",
+     "role": "George Takei's Head (voice)",
+     "thumb": "https://metadata-static.plex.tv/7/people/72b18d1aa44e8c03de64d717fb4a213d.jpg",
+     "id": 453651,
+     "filter": "actor=453651"
+    },
+    {
+     "tag": "Feodor Chin",
+     "tagKey": "5d776871374a5b001fec5951",
+     "role": "Leo Wong (voice)",
+     "thumb": "https://metadata-static.plex.tv/a/people/af818ef0924929279e10638a706fc082.jpg",
+     "id": 393724,
+     "filter": "actor=393724"
+    },
+    {
+     "tag": "Dee Bradley Baker",
+     "tagKey": "5d77682d5af944001f1f8215",
+     "role": "Snipe (voice)",
+     "thumb": "https://metadata-static.plex.tv/7/people/70a275d4944a00cd5a518b998624e3dd.jpg",
+     "id": 557136,
+     "filter": "actor=557136"
+    },
+    {
+     "tag": "Cara Delevingne",
+     "tagKey": "5d7768fd96b655001fdc7368",
+     "role": "TV Special Screams (voice)",
+     "thumb": "https://metadata-static.plex.tv/1/people/1b6c55a1d6c52e784adb85911384dc12.jpg",
+     "id": 380615,
+     "filter": "actor=380615"
+    },
+    {
+     "tag": "Al Gore",
+     "tagKey": "5d77682a103a2d001f5653a3",
+     "role": "Al Gore (voice)",
+     "thumb": "https://metadata-static.plex.tv/a/people/a9883f1b978bb4c53d560b2501b01932.jpg",
+     "id": 478584,
+     "filter": "actor=478584"
+    },
+    {
+     "tag": "Coolio",
+     "tagKey": "5d776826103a2d001f563f6d",
+     "role": "Kwanzaabot (voice)",
+     "thumb": "https://metadata-static.plex.tv/d/people/dcc335779da0f618bb92c2c6ad1f1321.jpg",
+     "id": 477783,
+     "filter": "actor=477783"
+    },
+    {
+     "tag": "Phil Hendrie",
+     "tagKey": "5d77682ee6d55c002040bce4",
+     "role": "Free Waterfall Junior (voice)",
+     "thumb": "https://metadata-static.plex.tv/2/people/2682c49c9f7360834adf722041217fe8.jpg",
+     "id": 151401,
+     "filter": "actor=151401"
+    },
+    {
+     "tag": "Bill Nye",
+     "tagKey": "5d7769097a53e9001e6dfa42",
+     "role": "Bill Nye the Science Head (voice)",
+     "thumb": "https://metadata-static.plex.tv/d/people/d9a94f029cb338e65fe0b5063403b720.jpg",
+     "id": 527481,
+     "filter": "actor=527481"
+    },
+    {
+     "tag": "Leonard Nimoy",
+     "tagKey": "5d7768253c3c2a001fbca9e2",
+     "role": "Leonard Nimoy's Head (Voice)",
+     "thumb": "https://metadata-static.plex.tv/0/people/0255c2bffa9bec34e8a46d0d13ad1b0e.jpg",
+     "id": 843424,
+     "filter": "actor=843424"
+    },
+    {
+     "tag": "Nichelle Nichols",
+     "tagKey": "5d7768253c3c2a001fbca9e5",
+     "role": "Nichelle Nichols' Head (voice)",
+     "thumb": "https://metadata-static.plex.tv/5/people/59b63be219befaa4083e488196bfdf38.jpg",
+     "id": 449938,
+     "filter": "actor=449938"
+    },
+    {
+     "tag": "David X. Cohen",
+     "tagKey": "5d776981ad5437001f75f07d",
+     "role": "Computer (voice)",
+     "thumb": "https://metadata-static.plex.tv/2/people/20f1df714eff8f9fbce0cadea36e2b7b.jpg",
+     "id": 502425,
+     "filter": "actor=502425"
+    },
+    {
+     "tag": "Stephen Hawking",
+     "tagKey": "5d7768295af944001f1f7552",
+     "role": "Stephen Hawking (voice)",
+     "thumb": "https://metadata-static.plex.tv/b/people/b01cc967ded610298ac8dafd7b1256e5.jpg",
+     "id": 114395,
+     "filter": "actor=114395"
+    },
+    {
+     "tag": "Pamela Anderson",
+     "tagKey": "5d776826961905001eb910be",
+     "role": "Pamela Anderson's head (voice)",
+     "thumb": "https://metadata-static.plex.tv/f/people/f79d4297239a8fdcfda2cba536a84b05.jpg",
+     "id": 884427,
+     "filter": "actor=884427"
+    },
+    {
+     "tag": "Sarah Silverman",
+     "tagKey": "5d776826999c64001ec2c60b",
+     "role": "Michelle (voice)",
+     "thumb": "https://metadata-static.plex.tv/a/people/aed57059a5941ad7e560e8f47a447502.jpg",
+     "id": 806800,
+     "filter": "actor=806800"
+    },
+    {
+     "tag": "Lucy Liu",
+     "tagKey": "5d776826103a2d001f563f77",
+     "role": "Lucy Liu's Head (voice)",
+     "thumb": "https://metadata-static.plex.tv/8/people/861d42c7ef78f52cb9a2f75809136996.jpg",
+     "id": 134381,
+     "filter": "actor=134381"
+    },
+    {
+     "tag": "Kyle MacLachlan",
+     "tagKey": "5d7768275af944001f1f6f09",
+     "role": "Dung Beetle (voice)",
+     "thumb": "https://metadata-static.plex.tv/d/people/d864d1db293daefe8201744f9da6def0.jpg",
+     "id": 408210,
+     "filter": "actor=408210"
+    },
+    {
+     "tag": "Nicole St. John",
+     "tagKey": "5f3fb6ae1ae7100041fbd605",
+     "role": "Sally (voice)",
+     "id": 370692,
+     "filter": "actor=370692"
+    },
+    {
+     "tag": "Renée Victor",
+     "tagKey": "5d77682c8a7581001f12c837",
+     "role": "Pottery Bot / Abuelatron (voice)",
+     "thumb": "https://metadata-static.plex.tv/people/5d77682c8a7581001f12c837.jpg",
+     "id": 622312,
+     "filter": "actor=622312"
+    },
+    {
+     "tag": "Walter Koenig",
+     "tagKey": "5d7768253c3c2a001fbca9e8",
+     "role": "Walter Koenig (voice)",
+     "thumb": "https://metadata-static.plex.tv/d/people/dd2430411e3cd726f2cbf6fdf5e06a3e.jpg",
+     "id": 11353,
+     "filter": "actor=11353"
+    },
+    {
+     "tag": "Ron Popeil",
+     "tagKey": "5f3fe3ea86422500427d8131",
+     "role": "Ron Popeil's head (voice)",
+     "thumb": "https://metadata-static.plex.tv/3/people/31600c31770f864199275b5b2021656c.jpg",
+     "id": 750482,
+     "filter": "actor=750482"
+    },
+    {
+     "tag": "Claudia Schiffer",
+     "tagKey": "5d776826961905001eb91117",
+     "role": "Claudia Schiffer's head (voice)",
+     "thumb": "https://metadata-static.plex.tv/2/people/20163b5d88177d3a02b36b8bc4e882d5.jpg",
+     "id": 814484,
+     "filter": "actor=814484"
+    },
+    {
+     "tag": "Hank Azaria",
+     "tagKey": "5d7768267e9a3c0020c6ab10",
+     "role": "Harold Zoid (voice)",
+     "thumb": "https://metadata-static.plex.tv/0/people/00ce3f108bf26288a5d8f366b3a4d69a.jpg",
+     "id": 153284,
+     "filter": "actor=153284"
+    },
+    {
+     "tag": "Dick Clark",
+     "tagKey": "5d77682a6f4521001ea99c4a",
+     "role": "Dick Clark's Head (voice)",
+     "thumb": "https://metadata-static.plex.tv/5/people/550a02acd83a924cc1c98f6f24692d8f.jpg",
+     "id": 658019,
+     "filter": "actor=658019"
+    },
+    {
+     "tag": "Rich Little",
+     "tagKey": "5d776892f617c90020155779",
+     "role": "Rich Little's Head as Howard Cosell (voice)",
+     "thumb": "https://metadata-static.plex.tv/e/people/ec84c28507bab1e82fbee13530e5bae0.jpg",
+     "id": 442276,
+     "filter": "actor=442276"
+    },
+    {
+     "tag": "Donovan",
+     "tagKey": "5d77682654f42c001f8c26ce",
+     "role": "Donovan (voice)",
+     "thumb": "https://metadata-static.plex.tv/a/people/af0d0efaf2a062cb62ec7a5b9055cd00.jpg",
+     "id": 15501,
+     "filter": "actor=15501"
+    },
+    {
+     "tag": "Bob Barker",
+     "tagKey": "5d776834eb5d26001f1e08c8",
+     "role": "Bob Barker (voice)",
+     "thumb": "https://metadata-static.plex.tv/2/people/2c12693c62afd70cdd7784d3ee455cc7.jpg",
+     "id": 535834,
+     "filter": "actor=535834"
+    },
+    {
+     "tag": "Jan Hooks",
+     "tagKey": "5d776826999c64001ec2c37b",
+     "role": "Anglelyne (voice)",
+     "thumb": "https://metadata-static.plex.tv/4/people/47aa80e6a5dd59b63077e20a2cb5e498.jpg",
+     "id": 278510,
+     "filter": "actor=278510"
+    },
+    {
+     "tag": "Bea Arthur",
+     "tagKey": "5d77685feb5d26001f1e84bc",
+     "role": "Femputer (voice)",
+     "thumb": "https://metadata-static.plex.tv/0/people/07f3d0daf94721cc69e343580a1ab47b.jpg",
+     "id": 643407,
+     "filter": "actor=643407"
+    },
+    {
+     "tag": "Conan O'Brien",
+     "tagKey": "5d77683f6f4521001ea9dd52",
+     "role": "Self (voice)",
+     "thumb": "https://metadata-static.plex.tv/a/people/abcb0eee8ee2aa3fdf367b9344a4398f.jpg",
+     "id": 858659,
+     "filter": "actor=858659"
+    },
+    {
+     "tag": "Adam Horovitz",
+     "tagKey": "5d776874103a2d001f571dbd",
+     "role": "Ad-Rock / MCA (voice)",
+     "thumb": "https://metadata-static.plex.tv/c/people/c4ac6b4431d55448fb1ed52429ecad47.jpg",
+     "id": 285826,
+     "filter": "actor=285826"
+    },
+    {
+     "tag": "Nora Dunn",
+     "tagKey": "5d7768264de0ee001fcc85db",
+     "role": "Morgan Proctor (voice)",
+     "thumb": "https://metadata-static.plex.tv/0/people/098f52353a9d6116e1a1ae5db1590bf2.jpg",
+     "id": 199018,
+     "filter": "actor=199018"
+    },
+    {
+     "tag": "Suzie Plakson",
+     "tagKey": "5d776828a091de001f2e641d",
+     "role": "Amazonian (voice)",
+     "thumb": "https://metadata-static.plex.tv/d/people/d4383c6999968e643f4ffafdb3df3900.jpg",
+     "id": 847649,
+     "filter": "actor=847649"
+    },
+    {
+     "tag": "John Goodman",
+     "tagKey": "5d776825961905001eb909bc",
+     "role": "Robot Santa Claus (voice)",
+     "thumb": "https://metadata-static.plex.tv/c/people/c5e5d0dd7d2cfb75c7cae87047db3b4a.jpg",
+     "id": 3101,
+     "filter": "actor=3101"
+    },
+    {
+     "tag": "Sigourney Weaver",
+     "tagKey": "5d7768253c3c2a001fbcac3f",
+     "role": "Planet Express Ship (voice)",
+     "thumb": "https://metadata-static.plex.tv/9/people/9c093d517c6d643514da2a46e58c52c2.jpg",
+     "id": 184872,
+     "filter": "actor=184872"
+    },
+    {
+     "tag": "Nancy Cartwright",
+     "tagKey": "5d7768267e9a3c0020c6ab0e",
+     "role": "Bart Simpson Doll (voice)",
+     "thumb": "https://metadata-static.plex.tv/1/people/1f223f9890bb9504eb619c2ef7327ee0.jpg",
+     "id": 739069,
+     "filter": "actor=739069"
+    },
+    {
+     "tag": "Parker Posey",
+     "tagKey": "5d7768275af944001f1f6b9b",
+     "role": "Umbriel (voice)",
+     "thumb": "https://metadata-static.plex.tv/9/people/93bd4e9c5c2d5c7a35cabae063a2c8fd.jpg",
+     "id": 323218,
+     "filter": "actor=323218"
+    },
+    {
+     "tag": "Michael Diamond",
+     "tagKey": "5d7768a447dd6e001f6bcbfb",
+     "role": "Mike D's head (voice)",
+     "thumb": "https://metadata-static.plex.tv/8/people/8ab15523f337506982d47e798b082e92.jpg",
+     "id": 74997,
+     "filter": "actor=74997"
+    },
+    {
+     "tag": "William Shatner",
+     "tagKey": "5d7768253c3c2a001fbca9e0",
+     "role": "William Shatner (voice)",
+     "thumb": "https://metadata-static.plex.tv/2/people/2d064b2dab11420d8b8aeac3d07f5344.jpg",
+     "id": 814887,
+     "filter": "actor=814887"
+    },
+    {
+     "tag": "Jonathan Frakes",
+     "tagKey": "5d776824151a60001f24a385",
+     "role": "Jonathan Frakes (voice)",
+     "thumb": "https://metadata-static.plex.tv/9/people/9f3ace2186d4a279b072b7a388a5989d.jpg",
+     "id": 133656,
+     "filter": "actor=133656"
+    },
+    {
+     "tag": "Gary Gygax",
+     "tagKey": "5d7768c296b655001fdc11c8",
+     "role": "Gary Gygax (voice)",
+     "thumb": "https://metadata-static.plex.tv/c/people/cf84a12240a3bd7ac08b52d9ac443883.jpg",
+     "id": 651113,
+     "filter": "actor=651113"
+    },
+    {
+     "tag": "Todd Susman",
+     "tagKey": "5d7768332ec6b5001f6bb9e8",
+     "role": "Announcer (voice)",
+     "thumb": "https://metadata-static.plex.tv/7/people/751620c72b9a08b01df73448933954c7.jpg",
+     "id": 660216,
+     "filter": "actor=660216"
+    },
+    {
+     "tag": "Pauly Shore",
+     "tagKey": "5d7768348a7581001f12d3ab",
+     "role": "Pauly Shore (voice)",
+     "thumb": "https://metadata-static.plex.tv/6/people/65437c79d791051921c7f0864c6c4019.jpg",
+     "id": 355531,
+     "filter": "actor=355531"
+    },
+    {
+     "tag": "Bob Uecker",
+     "tagKey": "5d77683454f42c001f8c42ca",
+     "role": "Bob Uecker (voice)",
+     "thumb": "https://metadata-static.plex.tv/b/people/bd35185c00a7b2f90d7915005dc0aaca.jpg",
+     "id": 752755,
+     "filter": "actor=752755"
+    },
+    {
+     "tag": "Hank Aaron",
+     "tagKey": "5d7769bead5437001f766acc",
+     "role": "Hank Aaron (voice)",
+     "thumb": "https://metadata-static.plex.tv/e/people/ef7354eaf56b615b268ce9867c1589b0.jpg",
+     "id": 886851,
+     "filter": "actor=886851"
+    },
+    {
+     "tag": "Roseanne Barr",
+     "tagKey": "5d77682c54c0f0001f3025f8",
+     "role": "Roseanne Barr (voice)",
+     "thumb": "https://metadata-static.plex.tv/7/people/7a4dafb896c9694ee143d925f272f934.jpg",
+     "id": 34790,
+     "filter": "actor=34790"
+    },
+    {
+     "tag": "Emilia Clarke",
+     "tagKey": "5d7768e19ab54400214ecb1e",
+     "role": "Marianne (voice)",
+     "thumb": "https://metadata-static.plex.tv/b/people/b19fad5e8bc2b41ea9cd70331b9b0ad6.jpg",
+     "id": 773083,
+     "filter": "actor=773083"
+    },
+    {
+     "tag": "Craig Ferguson",
+     "tagKey": "5d77682c8718ba001e312a83",
+     "role": "Susan Boil (voice)",
+     "thumb": "https://metadata-static.plex.tv/7/people/7278cfd0900bf179c7624e91a0ab8767.jpg",
+     "id": 365887,
+     "filter": "actor=365887"
+    },
+    {
+     "tag": "Chris Elliott",
+     "tagKey": "5d776826999c64001ec2c608",
+     "role": "V-Giny (voice)",
+     "thumb": "https://metadata-static.plex.tv/b/people/b2945ca1e31c71dbd4e57acc7a6447ec.jpg",
+     "id": 102224,
+     "filter": "actor=102224"
+    },
+    {
+     "tag": "Katee Sackhoff",
+     "tagKey": "5d7768315af944001f1f8e5b",
+     "role": "Grrrl (voice)",
+     "thumb": "https://metadata-static.plex.tv/c/people/c8e0b40288849d5fdc4ee1562965df8c.jpg",
+     "id": 571573,
+     "filter": "actor=571573"
+    },
+    {
+     "tag": "Matt Groening",
+     "tagKey": "5d7768267e9a3c0020c6ab02",
+     "role": "Matt Groening (voice)",
+     "thumb": "https://metadata-static.plex.tv/1/people/1d08cc2c1fac0f1d675c96439c05d76f.jpg",
+     "id": 454134,
+     "filter": "actor=454134"
+    },
+    {
+     "tag": "Sergio Aragonés",
+     "tagKey": "5d7768efad5437001f753432",
+     "role": "Sergio Aragonés (voice)",
+     "thumb": "https://metadata-static.plex.tv/6/people/63d6618788212ef34c58557803096c29.jpg",
+     "id": 307123,
+     "filter": "actor=307123"
+    },
+    {
+     "tag": "Mutato Muzika",
+     "tagKey": "5d77688fdecfcd001f2ec52a",
+     "role": "Mark Mothersbaugh (voice)",
+     "thumb": "https://metadata-static.plex.tv/9/people/94e2b97c8cfcc8c5d3d470ffb4c2a88e.jpg",
+     "id": 309577,
+     "filter": "actor=309577"
+    },
+    {
+     "tag": "Patton Oswalt",
+     "tagKey": "5d7768253c3c2a001fbcac64",
+     "role": "Unattractive Giant Monster (voice)",
+     "thumb": "https://metadata-static.plex.tv/1/people/15b2b24619953be2c59337ca811ebc60.jpg",
+     "id": 169634,
+     "filter": "actor=169634"
+    },
+    {
+     "tag": "Buzz Aldrin",
+     "tagKey": "5d776834e6d55c002040d04f",
+     "role": "Buzz Aldrin (voice)",
+     "thumb": "https://metadata-static.plex.tv/7/people/7fcc9644a84686efc8953d202a0e674a.jpg",
+     "id": 683755,
+     "filter": "actor=683755"
+    },
+    {
+     "tag": "Wanda Sykes",
+     "tagKey": "5d77682ceb5d26001f1dee8d",
+     "role": "Bev (voice)",
+     "thumb": "https://metadata-static.plex.tv/d/people/d9fcc1566842cf307e8e72ff5e5d43b5.jpg",
+     "id": 587513,
+     "filter": "actor=587513"
+    },
+    {
+     "tag": "Jill Talley",
+     "tagKey": "5d776828961905001eb916f1",
+     "role": "Trainer (voice)",
+     "thumb": "https://metadata-static.plex.tv/e/people/e2cf8bae4847770b1fcf16cc8867c818.jpg",
+     "id": 702840,
+     "filter": "actor=702840"
+    },
+    {
+     "tag": "Estelle Harris",
+     "tagKey": "5d77682985719b001f3a1311",
+     "role": "Velma Farnsworth (voice)",
+     "thumb": "https://metadata-static.plex.tv/2/people/22a6cc20d1da5f90ca4931996b8f0cc4.jpg",
+     "id": 235810,
+     "filter": "actor=235810"
+    },
+    {
+     "tag": "Patrick Stewart",
+     "tagKey": "5d776824151a60001f24a384",
+     "role": "Huntmaster (voice)",
+     "thumb": "https://metadata-static.plex.tv/a/people/aa8d46ba35bd46e08a8a01da307fe113.jpg",
+     "id": 83625,
+     "filter": "actor=83625"
+    },
+    {
+     "tag": "Larry Bird",
+     "tagKey": "5d77682b54c0f0001f302449",
+     "role": "Larry Bird (voice)",
+     "thumb": "https://metadata-static.plex.tv/e/people/e1b6f2375c4682d9ffe764dd5f4c088e.jpg",
+     "id": 557057,
+     "filter": "actor=557057"
+    },
+    {
+     "tag": "Robert Wagner",
+     "tagKey": "5d776827eb5d26001f1dd8a4",
+     "role": "Robert Wagner's Head (voice)",
+     "thumb": "https://metadata-static.plex.tv/d/people/d10b1b2655359b282ed6660c02a142f5.jpg",
+     "id": 401830,
+     "filter": "actor=401830"
+    },
+    {
+     "tag": "Adam West",
+     "tagKey": "5d776829103a2d001f564c15",
+     "role": "Adam West (voice)",
+     "thumb": "https://metadata-static.plex.tv/5/people/5d1c28bbbcb086219653759732bde09c.jpg",
+     "id": 638162,
+     "filter": "actor=638162"
+    },
+    {
+     "tag": "Burt Ward",
+     "tagKey": "5d77682c85719b001f3a1d1d",
+     "role": "Burt Ward (voice)",
+     "thumb": "https://metadata-static.plex.tv/2/people/29c557af08ef1af25a989135e4ebec12.jpg",
+     "id": 108075,
+     "filter": "actor=108075"
+    },
+    {
+     "tag": "Seth MacFarlane",
+     "tagKey": "5d776838880197001ec93f06",
+     "role": "Seymour (voice)",
+     "thumb": "https://metadata-static.plex.tv/3/people/30c683e13d9e37083b532fdc3dc36436.jpg",
+     "id": 652525,
+     "filter": "actor=652525"
+    },
+    {
+     "tag": "Tara Strong",
+     "tagKey": "5d7768256f4521001ea98a05",
+     "role": "Tanya (voice)",
+     "thumb": "https://metadata-static.plex.tv/3/people/3c45a6363e4ddf1cac548c22cffd8b43.jpg",
+     "id": 497524,
+     "filter": "actor=497524"
+    },
+    {
+     "tag": "Karen Maruyama",
+     "tagKey": "5d776827103a2d001f56462a",
+     "role": "Amazonian (voice)",
+     "thumb": "https://metadata-static.plex.tv/4/people/448a8a08486c86f98f2bd42135251a2c.jpg",
+     "id": 710734,
+     "filter": "actor=710734"
+    },
+    {
+     "tag": "Brad Norman",
+     "tagKey": "64c25cc6858fc67f06293dbc",
+     "role": "PC (voice)",
+     "id": 125748,
+     "filter": "actor=125748"
+    },
+    {
+     "tag": "Patric M. Verrone",
+     "tagKey": "5d9c0819cb3ffa001f1b2108",
+     "role": "Patric M. Verrone (voice)",
+     "thumb": "https://metadata-static.plex.tv/9/people/9c70ccbd95f24925f2cb95713978ac20.jpg",
+     "id": 767687,
+     "filter": "actor=767687"
+    },
+    {
+     "tag": "Ego Nwodim",
+     "tagKey": "5d776bc6ad5437001f7a9aa6",
+     "role": "Dung Beetle Shaman (voice)",
+     "thumb": "https://metadata-static.plex.tv/9/people/98a5cdce3f90081b17f84ddd4f335f62.jpg",
+     "id": 2309,
+     "filter": "actor=2309"
+    },
+    {
+     "tag": "Mark Hamill",
+     "tagKey": "5d776825880197001ec90325",
+     "role": "Chanukah Zombie (voice)",
+     "thumb": "https://metadata-static.plex.tv/6/people/61ef91392c9712ae1abaf13fb745786c.jpg",
+     "id": 440633,
+     "filter": "actor=440633"
+    },
+    {
+     "tag": "Kathy Griffin",
+     "tagKey": "5d7768256f4521001ea9899d",
+     "role": "Captain Cranky (voice)",
+     "thumb": "https://metadata-static.plex.tv/9/people/9a637ddbad0b6d7a6142bda12bcc3cfc.jpg",
+     "id": 285506,
+     "filter": "actor=285506"
+    },
+    {
+     "tag": "Beck",
+     "tagKey": "5d776875fb0d55001f510dea",
+     "role": "Beck's head (voice)",
+     "thumb": "https://metadata-static.plex.tv/people/5d776875fb0d55001f510dea.jpg",
+     "id": 730311,
+     "filter": "actor=730311"
+    },
+    {
+     "tag": "Russ Leatherman",
+     "tagKey": "5f3faabcfea1a1003f94c95f",
+     "role": "Mr. Moviefone (voice)",
+     "thumb": "https://metadata-static.plex.tv/8/people/8d6ba0aae5f011f3e4fe72587b975095.jpg",
+     "id": 102834,
+     "filter": "actor=102834"
+    },
+    {
+     "tag": "Bob Odenkirk",
+     "tagKey": "5d77683254f42c001f8c3f69",
+     "role": "Chaz (voice)",
+     "thumb": "https://metadata-static.plex.tv/5/people/592f471ba9c48dfc0073f753e2235e22.jpg",
+     "id": 179016,
+     "filter": "actor=179016"
+    },
+    {
+     "tag": "Dan Vebber",
+     "tagKey": "5e1635041493cd003f0db889",
+     "role": "Norwegian seed guard (voice)",
+     "id": 71997,
+     "filter": "actor=71997"
+    },
+    {
+     "tag": "Danny Trejo",
+     "tagKey": "5d77682861141d001fb137a9",
+     "role": "Doblando Rodriguez (voice)",
+     "thumb": "https://metadata-static.plex.tv/2/people/2705197018802c94080c8bf6fe7d1d40.jpg",
+     "id": 317641,
+     "filter": "actor=317641"
+    },
+    {
+     "tag": "Carlos Alazraqui",
+     "tagKey": "5d77683485719b001f3a3663",
+     "role": "Referee Bot (voice)",
+     "thumb": "https://metadata-static.plex.tv/c/people/c45b8e23019b67cade287efb4cd14dda.jpg",
+     "id": 232159,
+     "filter": "actor=232159"
+    },
+    {
+     "tag": "Gabriel Romero",
+     "tagKey": "5d776960fb0d55001f524566",
+     "role": "Ancient Emperor (voice)",
+     "thumb": "https://metadata-static.plex.tv/f/people/fef2d32ebf200fe2d9848741af21ed07.jpg",
+     "id": 134107,
+     "filter": "actor=134107"
+    },
+    {
+     "tag": "Diana Elizabeth Torres",
+     "tagKey": "5d7769ea594b2b001e6add7e",
+     "role": "Sobrina Rodriguez / Ancient Empress (voice)",
+     "thumb": "https://metadata-static.plex.tv/people/5d7769ea594b2b001e6add7e.jpg",
+     "id": 768217,
+     "filter": "actor=768217"
+    },
+    {
+     "tag": "Ana Ortiz",
+     "tagKey": "5d77683b54c0f0001f304218",
+     "role": "Marquita (voice)",
+     "thumb": "https://metadata-static.plex.tv/7/people/762e12c8956f1039557a81bae402d78c.jpg",
+     "id": 505507,
+     "filter": "actor=505507"
+    },
+    {
+     "tag": "Tim Gunn",
+     "tagKey": "5d77686ceb5d26001f1eac2d",
+     "role": "Tim Gunn's Head (voice)",
+     "thumb": "https://metadata-static.plex.tv/e/people/eebd1e267c19bf932eeb7e638727c4e2.jpg",
+     "id": 741421,
+     "filter": "actor=741421"
+    },
+    {
+     "tag": "Aleque Reid",
+     "tagKey": "5d776c587a53e9001e740bc3",
+     "role": "Umbriel (voice)",
+     "thumb": "https://metadata-static.plex.tv/1/people/1c57eb08e8c67c88b1583af294a829ab.jpg",
+     "id": 607680,
+     "filter": "actor=607680"
+    },
+    {
+     "tag": "Zuri Washington",
+     "tagKey": "5f40332852f2000041525f9b",
+     "role": "Jamaican Woman (voice)",
+     "id": 302186,
+     "filter": "actor=302186"
+    },
+    {
+     "tag": "LeVar Burton",
+     "tagKey": "5d776824151a60001f24a387",
+     "role": "Unlicensed Hologram of LeVar Burton (voice)",
+     "thumb": "https://metadata-static.plex.tv/1/people/17aa4dd22c40dd19db7205937a83d392.jpg",
+     "id": 577930,
+     "filter": "actor=577930"
+    },
+    {
+     "tag": "Neil deGrasse Tyson",
+     "tagKey": "5d77686a23d5a3001f4ebc34",
+     "role": "Neil deGrasse Tyson (voice)",
+     "thumb": "https://metadata-static.plex.tv/5/people/51d9c3e57cf02a0b20c566c750993a44.jpg",
+     "id": 734468,
+     "filter": "actor=734468"
+    },
+    {
+     "tag": "Guillermo del Toro",
+     "tagKey": "5d77682a880197001ec913ef",
+     "role": "Guillermo del Toro's Head (voice)",
+     "thumb": "https://metadata-static.plex.tv/c/people/cc50acff0ded36345e48621e40f8eefb.jpg",
+     "id": 605044,
+     "filter": "actor=605044"
+    },
+    {
+     "tag": "Victor Wembanyama",
+     "tagKey": "64942bb809918c5b613246ef",
+     "role": "Wembanyana (voice)",
+     "thumb": "https://metadata-static.plex.tv/b/people/bc761de09f67166f4705d3c6cacc9a6a.jpg",
+     "id": 645471,
+     "filter": "actor=645471"
+    },
+    {
+     "tag": "Kenny G",
+     "tagKey": "5d776866103a2d001f5707ba",
+     "role": "Kenny G's Head (voice)",
+     "thumb": "https://metadata-static.plex.tv/8/people/86011628d9ed6f1895712157775b424e.jpg",
+     "id": 429922,
+     "filter": "actor=429922"
+    },
+    {
+     "tag": "Ravi Patel",
+     "tagKey": "5d7768bcebdf2200209c79d1",
+     "role": "Ipgee (voice)",
+     "thumb": "https://metadata-static.plex.tv/people/5d7768bcebdf2200209c79d1.jpg",
+     "id": 364499,
+     "filter": "actor=364499"
+    },
+    {
+     "tag": "Danica McKellar",
+     "tagKey": "5d776837151a60001f24e3d2",
+     "role": "Dancia McKellar's Head (voice)",
+     "thumb": "https://metadata-static.plex.tv/f/people/ff7ac429bc4eaca6d67c3b866720d024.jpg",
+     "id": 759698,
+     "filter": "actor=759698"
+    },
+    {
+     "tag": "Maria Bamford",
+     "tagKey": "5d776834151a60001f24d6de",
+     "role": "Jambone (voice)",
+     "thumb": "https://metadata-static.plex.tv/2/cc68393fae/people/2676d64482b6d1989dcdf41afa10fa8f.jpg",
+     "id": 678098,
+     "filter": "actor=678098"
+    },
+    {
+     "tag": "Caitlin Gallogly",
+     "tagKey": "5d776b1f96b655001fe05021",
+     "role": "Marianne (voice)",
+     "id": 198442,
+     "filter": "actor=198442"
+    },
+    {
+     "tag": "Abbi Jacobson",
+     "tagKey": "5d776ae9594b2b001e6c9689",
+     "role": "Bean (voice)",
+     "thumb": "https://metadata-static.plex.tv/5/people/58350fd6d2d321df496b049b08d5dd72.jpg",
+     "id": 188510,
+     "filter": "actor=188510"
+    },
+    {
+     "tag": "Eric Andre",
+     "tagKey": "5d77684b103a2d001f56c411",
+     "role": "Luci / Sir Pendergast (voice)",
+     "thumb": "https://metadata-static.plex.tv/d/people/d6e34da3732e81e0c7864d1d30d4840c.jpg",
+     "id": 133033,
+     "filter": "actor=133033"
+    },
+    {
+     "tag": "Nat Faxon",
+     "tagKey": "5d776831961905001eb931c2",
+     "role": "Elfo (voice)",
+     "thumb": "https://metadata-static.plex.tv/5/people/53ab626d41b9b0c8134f3b75d4d1b877.jpg",
+     "id": 849560,
+     "filter": "actor=849560"
+    },
+    {
+     "tag": "Sharon Horgan",
+     "tagKey": "5d77682aeb5d26001f1de2f1",
+     "role": "Queen Dagmar (voice)",
+     "thumb": "https://metadata-static.plex.tv/b/cc68393fae/people/bfe124a4f2df1ef8bb3fa7734a3467b3.jpg",
+     "id": 91183,
+     "filter": "actor=91183"
+    },
+    {
+     "tag": "Lucy Montgomery",
+     "tagKey": "5d7768545af944001f1ff959",
+     "role": "Bunty (voice)",
+     "thumb": "https://metadata-static.plex.tv/f/people/fc2257644d641c2a11d75971e3199cb8.jpg",
+     "id": 586719,
+     "filter": "actor=586719"
+    },
+    {
+     "tag": "Rich Fulcher",
+     "tagKey": "5d7768545af944001f1ff956",
+     "role": "Sir Turbish (voice)",
+     "thumb": "https://metadata-static.plex.tv/7/people/7263c58092c3658b5a3651ff19bfc164.jpg",
+     "id": 5809,
+     "filter": "actor=5809"
+    }
+   ],
+   "audienceRating": 8.4,
+   "tagline": "New season on the horizon.",
+   "Guid": [
+    {
+     "id": "imdb://tt0149460"
+    },
+    {
+     "id": "tmdb://615"
+    }
+   ],
+   "_poster_url": "https://image.tmdb.org/t/p/w342/eM8bbTn8C8vUwwS6upzzm7gX31u.jpg",
+   "_art_url": "https://image.tmdb.org/t/p/w1280/4xKG4S1IyLIglHbCYGJDsptgQNh.jpg",
+   "Location": [
+    {
+     "path": "/mnt/zurg/shows/Futurama.S07.1080p.BluRay.REMUX.AVC.DTS-HD.MA.5.1-NOGRP[rartv]"
+    },
+    {
+     "path": "/mnt/zurg/shows/Futurama.S06.1080p.BluRay.REMUX.AVC.DTS-HD.MA.5.1-NOGRP[rartv]"
+    },
+    {
+     "path": "/mnt/zurg/shows/Futurama HD PL"
+    },
+    {
+     "path": "/mnt/zurg_tb/recent/www.UIndex.org    -    Futurama.S14E09.1080p.HEVC.x265-MeGusta"
+    },
+    {
+     "path": "/mnt/zurg_tb/shows/www.UIndex.org    -    Futurama.S14E09.1080p.HEVC.x265-MeGusta"
+    }
+   ],
+   "slug": "futurama",
+   "Rating": [
+    {
+     "image": "imdb://image.rating",
+     "type": "audience",
+     "value": 8.5
+    },
+    {
+     "image": "rottentomatoes://image.rating.ripe",
+     "type": "critic",
+     "value": 8.8
+    },
+    {
+     "image": "rottentomatoes://image.rating.upright",
+     "type": "audience",
+     "value": 8.5
+    },
+    {
+     "image": "themoviedb://image.rating",
+     "type": "audience",
+     "value": 8.4
+    }
+   ],
+   "audienceRatingImage": "themoviedb://image.rating",
+   "UltraBlurColors": {
+    "topLeft": "1a1a1e",
+    "topRight": "24242a",
+    "bottomRight": "15151a",
+    "bottomLeft": "1f1f26"
+   },
+   "index": 1,
+   "_identity": "tmdb:615",
+   "_scanned": true,
+   "_thumbFor": "https://image.tmdb.org/t/p/w342/eM8bbTn8C8vUwwS6upzzm7gX31u.jpg",
+   "_artFor": "https://image.tmdb.org/t/p/w1280/4xKG4S1IyLIglHbCYGJDsptgQNh.jpg",
+   "_titleGuid": "plex://show/5d9c0819cb3ffa001f1b207c",
+   "_theme_url": "https://tvthemes.plexapp.com/73871.mp3",
+   "_clearLogo_url": "https://metadata-static.plex.tv/a/683a142553/a6f82db7632b8db21440614643fb85e6.png",
+   "_squareArt_url": "https://metadata-static.plex.tv/0/gracenote/0526348d7eca3554fa41f69abff53e7f.jpg",
+   "Network": [
+    {
+     "tag": "FOX",
+     "id": 662856,
+     "filter": "network=662856"
+    },
+    {
+     "tag": "Comedy Central",
+     "id": 431856,
+     "filter": "network=431856"
+    },
+    {
+     "tag": "Hulu",
+     "id": 866823,
+     "filter": "network=866823"
+    }
+   ],
+   "_described": 4,
+   "theme": "/library/metadata/135418/theme/1794130166",
+   "_themeFor": "https://tvthemes.plexapp.com/73871.mp3",
+   "_clearLogo": "/library/metadata/135418/clearLogo/1794130166",
+   "_clearLogoFor": "https://metadata-static.plex.tv/a/683a142553/a6f82db7632b8db21440614643fb85e6.png",
+   "_squareArt": "/library/metadata/135418/squareArt/1794130166",
+   "_squareArtFor": "https://metadata-static.plex.tv/0/gracenote/0526348d7eca3554fa41f69abff53e7f.jpg"
+  }
+ },
+ "entries": {
+  "shows/Als.die.Tiere.den.Wald.verliessen.S01.Remastered.German.DL.COMPLETE.DVD-TSiNT/VTS_02_0.VOB.mpg": {
+   "hash": "32770f9610375cc289162ec331f623cefc8b6279",
+   "name": "Als.die.Tiere.den.Wald.verliessen.S01.Remastered.German.DL.COMPLETE.DVD-TSiNT",
+   "imdb_id": "tt0286336",
+   "size": 20480,
+   "media_info": {
+    "streams": [
+     {
+      "index": 0,
+      "id": "0x1bf",
+      "codec_name": "dvd_nav_packet",
+      "codec_long_name": "DVD Nav packet",
+      "codec_type": "data",
+      "codec_time_base": "",
+      "codec_tag_string": "[0][0][0][0]",
+      "codec_tag": "0x0000",
+      "r_frame_rate": "0/0",
+      "avg_frame_rate": "0/0",
+      "time_base": "1/90000",
+      "start_pts": 5400,
+      "start_time": "0.060000",
+      "duration_ts": 0,
+      "duration": "",
+      "bit_rate": "",
+      "bits_per_raw_sample": "",
+      "nb_frames": "",
+      "disposition": {
+       "default": 0,
+       "dub": 0,
+       "original": 0,
+       "comment": 0,
+       "lyrics": 0,
+       "karaoke": 0,
+       "forced": 0,
+       "hearing_impaired": 0,
+       "visual_impaired": 0,
+       "clean_effects": 0,
+       "attached_pic": 0
+      },
+      "tags": null,
+      "width": 0,
+      "height": 0
+     },
+     {
+      "index": 1,
+      "id": "0x1e0",
+      "codec_name": "mpeg2video",
+      "codec_long_name": "MPEG-2 video",
+      "codec_type": "video",
+      "codec_time_base": "",
+      "codec_tag_string": "[0][0][0][0]",
+      "codec_tag": "0x0000",
+      "r_frame_rate": "25/1",
+      "avg_frame_rate": "25/1",
+      "time_base": "1/90000",
+      "start_pts": 5400,
+      "start_time": "0.060000",
+      "duration_ts": 5287571,
+      "duration": "58.750789",
+      "bit_rate": "8000000",
+      "bits_per_raw_sample": "",
+      "nb_frames": "",
+      "disposition": {
+       "default": 0,
+       "dub": 0,
+       "original": 0,
+       "comment": 0,
+       "lyrics": 0,
+       "karaoke": 0,
+       "forced": 0,
+       "hearing_impaired": 0,
+       "visual_impaired": 0,
+       "clean_effects": 0,
+       "attached_pic": 0
+      },
+      "tags": null,
+      "field_order": "progressive",
+      "profile": "Main",
+      "width": 720,
+      "height": 576,
+      "has_b_frames": 1,
+      "sample_aspect_ratio": "16:15",
+      "display_aspect_ratio": "4:3",
+      "pix_fmt": "yuv420p",
+      "level": 8,
+      "color_range": "tv",
+      "color_space": "smpte170m",
+      "side_data_list": [
+       {
+        "side_data_type": "CPB properties"
+       }
+      ]
+     },
+     {
+      "index": 2,
+      "id": "0x80",
+      "codec_name": "ac3",
+      "codec_long_name": "ATSC A/52A (AC-3)",
+      "codec_type": "audio",
+      "codec_time_base": "",
+      "codec_tag_string": "[0][0][0][0]",
+      "codec_tag": "0x0000",
+      "r_frame_rate": "0/0",
+      "avg_frame_rate": "0/0",
+      "time_base": "1/90000",
+      "start_pts": 11780,
+      "start_time": "0.130889",
+      "duration_ts": 5296311,
+      "duration": "58.847900",
+      "bit_rate": "192000",
+      "bits_per_raw_sample": "",
+      "nb_frames": "",
+      "disposition": {
+       "default": 0,
+       "dub": 0,
+       "original": 0,
+       "comment": 0,
+       "lyrics": 0,
+       "karaoke": 0,
+       "forced": 0,
+       "hearing_impaired": 0,
+       "visual_impaired": 0,
+       "clean_effects": 0,
+       "attached_pic": 0
+      },
+      "tags": null,
+      "width": 0,
+      "height": 0,
+      "sample_fmt": "fltp",
+      "sample_rate": "48000",
+      "channels": 2,
+      "channel_layout": "stereo"
+     },
+     {
+      "index": 3,
+      "id": "0x20",
+      "codec_name": "dvd_subtitle",
+      "codec_long_name": "DVD subtitles",
+      "codec_type": "subtitle",
+      "codec_time_base": "",
+      "codec_tag_string": "[0][0][0][0]",
+      "codec_tag": "0x0000",
+      "r_frame_rate": "0/0",
+      "avg_frame_rate": "0/0",
+      "time_base": "1/90000",
+      "start_pts": 13580,
+      "start_time": "0.150889",
+      "duration_ts": 0,
+      "duration": "",
+      "bit_rate": "",
+      "bits_per_raw_sample": "",
+      "nb_frames": "",
+      "disposition": {
+       "default": 0,
+       "dub": 0,
+       "original": 0,
+       "comment": 0,
+       "lyrics": 0,
+       "karaoke": 0,
+       "forced": 0,
+       "hearing_impaired": 0,
+       "visual_impaired": 0,
+       "clean_effects": 0,
+       "attached_pic": 0
+      },
+      "tags": null,
+      "width": 0,
+      "height": 0
+     }
+    ],
+    "format": {
+     "nb_streams": 4,
+     "nb_programs": 0,
+     "format_name": "mpeg",
+     "format_long_name": "MPEG-PS (MPEG-2 Program Stream)",
+     "start_time": "0.06",
+     "duration": "58.918789",
+     "size": "122474496",
+     "bit_rate": "16629601",
+     "probe_score": 26,
+     "tags": null
+    },
+    "chapters": []
+   }
+  },
+  "shows/Futurama HD PL/Futurama.s06e04.pl.mkv": {
+   "hash": "20584226dce2b546a784566b6c2bcef2fdacdb8b",
+   "name": "Futurama HD PL",
+   "imdb_id": "tt2005616",
+   "size": 530252507,
+   "media_info": {
+    "streams": [
+     {
+      "index": 0,
+      "id": "",
+      "codec_name": "h264",
+      "codec_long_name": "H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10",
+      "codec_type": "video",
+      "codec_time_base": "",
+      "codec_tag_string": "[0][0][0][0]",
+      "codec_tag": "0x0000",
+      "r_frame_rate": "24000/1001",
+      "avg_frame_rate": "24000/1001",
+      "time_base": "1/1000",
+      "start_pts": 0,
+      "start_time": "0.000000",
+      "duration_ts": 0,
+      "duration": "",
+      "bit_rate": "",
+      "bits_per_raw_sample": "8",
+      "nb_frames": "",
+      "disposition": {
+       "default": 1,
+       "dub": 0,
+       "original": 0,
+       "comment": 0,
+       "lyrics": 0,
+       "karaoke": 0,
+       "forced": 0,
+       "hearing_impaired": 0,
+       "visual_impaired": 0,
+       "clean_effects": 0,
+       "attached_pic": 0
+      },
+      "tags": {
+       "BPS": "3013317",
+       "DURATION": "00:21:36.796000000",
+       "NUMBER_OF_BYTES": "488457251",
+       "NUMBER_OF_FRAMES": "31092",
+       "_STATISTICS_TAGS": "BPS DURATION NUMBER_OF_FRAMES NUMBER_OF_BYTES",
+       "_STATISTICS_WRITING_APP": "mkvmerge v58.0.0 ('Supper's Ready') 64-bit",
+       "_STATISTICS_WRITING_DATE_UTC": "2021-07-31 15:21:09"
+      },
+      "field_order": "progressive",
+      "profile": "High",
+      "width": 1280,
+      "height": 720,
+      "has_b_frames": 2,
+      "sample_aspect_ratio": "1:1",
+      "display_aspect_ratio": "16:9",
+      "pix_fmt": "yuv420p",
+      "level": 31,
+      "color_range": "tv",
+      "color_space": "bt709"
+     },
+     {
+      "index": 1,
+      "id": "",
+      "codec_name": "eac3",
+      "codec_long_name": "ATSC A/52B (AC-3, E-AC-3)",
+      "codec_type": "audio",
+      "codec_time_base": "",
+      "codec_tag_string": "[0][0][0][0]",
+      "codec_tag": "0x0000",
+      "r_frame_rate": "0/0",
+      "avg_frame_rate": "0/0",
+      "time_base": "1/1000",
+      "start_pts": 0,
+      "start_time": "0.000000",
+      "duration_ts": 0,
+      "duration": "",
+      "bit_rate": "256000",
+      "bits_per_raw_sample": "",
+      "nb_frames": "",
+      "disposition": {
+       "default": 1,
+       "dub": 0,
+       "original": 0,
+       "comment": 0,
+       "lyrics": 0,
+       "karaoke": 0,
+       "forced": 0,
+       "hearing_impaired": 0,
+       "visual_impaired": 0,
+       "clean_effects": 0,
+       "attached_pic": 0
+      },
+      "tags": {
+       "BPS": "256000",
+       "DURATION": "00:21:36.864000000",
+       "NUMBER_OF_BYTES": "41499648",
+       "NUMBER_OF_FRAMES": "40527",
+       "_STATISTICS_TAGS": "BPS DURATION NUMBER_OF_FRAMES NUMBER_OF_BYTES",
+       "_STATISTICS_WRITING_APP": "mkvmerge v58.0.0 ('Supper's Ready') 64-bit",
+       "_STATISTICS_WRITING_DATE_UTC": "2021-07-31 15:21:09",
+       "language": "pol"
+      },
+      "width": 0,
+      "height": 0,
+      "sample_fmt": "fltp",
+      "sample_rate": "48000",
+      "channels": 6,
+      "channel_layout": "5.1(side)"
+     }
+    ],
+    "format": {
+     "nb_streams": 2,
+     "nb_programs": 0,
+     "format_name": "matroska,webm",
+     "format_long_name": "Matroska / WebM",
+     "start_time": "0",
+     "duration": "1296.864",
+     "size": "530252507",
+     "bit_rate": "3270982",
+     "probe_score": 100,
+     "tags": {
+      "creation_time": "2021-07-31T15:21:09.000000Z",
+      "encoder": "libebml v1.4.2 + libmatroska v1.6.4"
+     }
+    },
+    "chapters": []
+   }
+  }
+ },
+ "items": [
+  {
+   "id": "shows/Als.die.Tiere.den.Wald.verliessen.S01.Remastered.German.DL.COMPLETE.DVD-TSiNT/VTS_02_0.VOB.mpg",
+   "path": "shows/Als.die.Tiere.den.Wald.verliessen.S01.Remastered.German.DL.COMPLETE.DVD-TSiNT/VTS_02_0.VOB.mpg",
+   "name": "Als.die.Tiere.den.Wald.verliessen.S01.Remastered.German.DL.COMPLETE.DVD-TSiNT",
+   "release": "shows/Als.die.Tiere.den.Wald.verliessen.S01.Remastered.German.DL.COMPLETE.DVD-TSiNT",
+   "folder": "",
+   "size": 20480,
+   "hash": "32770f9610375cc289162ec331f623cefc8b6279",
+   "ids": {
+    "imdb": "tt0286336",
+    "tmdb": 188,
+    "tvdb": 74638
+   },
+   "probe": "5346acc5943e1fda6aeb6662aedfb97e",
+   "kind": "episode",
+   "subtitles": []
+  },
+  {
+   "id": "shows/Futurama HD PL/Futurama.s06e04.pl.mkv",
+   "path": "shows/Futurama HD PL/Futurama.s06e04.pl.mkv",
+   "name": "Futurama HD PL",
+   "release": "shows/Futurama HD PL",
+   "folder": "",
+   "size": 530252507,
+   "hash": "20584226dce2b546a784566b6c2bcef2fdacdb8b",
+   "ids": {
+    "imdb": "tt0149460",
+    "tmdb": 615,
+    "tvdb": 73871
+   },
+   "probe": "64e305f74506fdbfeb6b8a71a5cb3ba5",
+   "kind": "episode",
+   "subtitles": []
+  }
+ ],
+ "plex": {}
+}

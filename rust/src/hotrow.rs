@@ -43,6 +43,9 @@ pub const FIELDS: &[&str] = &[
     "_retry",
     "_scanned",
     "_sid",
+    "_sortBitrate",
+    "_sortDuration",
+    "_sortHeight",
     "_viewUpdatedAt",
     "addedAt",
     "audienceRating",
@@ -81,6 +84,36 @@ pub const FIELDS: &[&str] = &[
     "year",
 ];
 
+/// The sorts that read a row's Media, and the hot field each one's key is kept in. No row holds
+/// these fields: `HotRow::of` derives them, so a grid sorted by one reads no row from the state
+/// file. Unkept, a 40,000-film library sorted by bitrate read and decoded every row for each
+/// page, ~15 s of one core on a sponsor's VPS (card 868, 2026-11-27).
+pub const MEDIA_SORTS: [(&str, &str); 3] =
+    [("mediaBitrate", "_sortBitrate"), ("duration", "_sortDuration"), ("mediaHeight", "_sortHeight")];
+
+/// The key a sort by `sort` (one of `MEDIA_SORTS`) reads off a row's Media: the highest
+/// bitrate, the tallest picture, the first Media's duration (cycle 41: the Media's, as the
+/// filter reads it, not the row's own, which disagree on a real library; which version a row of
+/// several sorts by no reference witnessed); `Null` for none, sorted below every value.
+pub fn media_sort_key(media: Option<&Vec<Value>>, sort: &str) -> Value {
+    let media = media.map(Vec::as_slice).unwrap_or_default();
+    match sort {
+        "mediaBitrate" => media
+            .iter()
+            .filter_map(|media| media.get("bitrate").and_then(Value::as_f64))
+            .max_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal))
+            .map(Value::from)
+            .unwrap_or(Value::Null),
+        "mediaHeight" => media
+            .iter()
+            .filter_map(|media| media.get("height").and_then(Value::as_i64))
+            .max()
+            .map(Value::from)
+            .unwrap_or(Value::Null),
+        _ => media.first().and_then(|media| media.get("duration")).cloned().unwrap_or(Value::Null),
+    }
+}
+
 fn field(name: &str) -> Option<u8> {
     FIELDS.binary_search(&name).ok().map(|at| at as u8)
 }
@@ -96,6 +129,8 @@ pub struct HotRow {
     releases_at: u32,
     /// Whether this row has generated analysis records to restore or retire.
     pub has_analysis: bool,
+    /// A previously saved episode may have a longer alternate release.
+    pub longer_episode: bool,
 }
 
 /// A release on a row (`HotRow::releases`): its source, its id there, its Media and the file
@@ -123,8 +158,12 @@ impl HotRow {
     pub fn of(position: usize, row: &Value) -> Self {
         let mut bytes = Vec::new();
         if let Some(object) = row.as_object() {
+            let media = object.get("Media").and_then(Value::as_array);
             for (id, name) in FIELDS.iter().enumerate() {
-                if let Some(value) = object.get(*name) {
+                if let Some((sort, _)) = MEDIA_SORTS.iter().find(|(_, kept)| kept == name) {
+                    // Kept for every row, a null too: one without would be read whole.
+                    put(&mut bytes, id as u8, &media_sort_key(media, sort));
+                } else if let Some(value) = object.get(*name) {
                     put(&mut bytes, id as u8, value);
                 }
             }
@@ -143,7 +182,12 @@ impl HotRow {
         }
         let has_analysis = row.get("Media").and_then(Value::as_array).into_iter().flatten()
             .any(|media| media.get("_analysis").and_then(Value::as_object).is_some_and(|records| !records.is_empty()));
-        Self { position, bytes: bytes.into_boxed_slice(), releases_at, has_analysis }
+        let longer_episode = row.get("type").and_then(Value::as_str) == Some("episode")
+            && row_sid.is_some() && row.get("Media").and_then(Value::as_array).is_some_and(|media| {
+                let duration = |m: &Value| m.get("duration").and_then(Value::as_u64).unwrap_or(0);
+                media.iter().skip(1).any(|m| duration(m) > duration(&media[0]))
+            });
+        Self { position, bytes: bytes.into_boxed_slice(), releases_at, has_analysis, longer_episode }
     }
 
     /// The field as the row holds it. Panics for a field a hot row does not keep.
@@ -626,7 +670,7 @@ mod tests {
                                      "grandparentTitle": "Ångström \"Ü\" 東京", "_collections": [{"tag": "Saga"}, 1.5, null],
                                      "_placed": {"kind": "episode", "season": 1, "episode": 1, "tmdb_episode": 4789477}});
         let hot = HotRow::of(3, &row);
-        for name in FIELDS {
+        for name in FIELDS.iter().filter(|name| !MEDIA_SORTS.iter().any(|(_, kept)| kept == *name)) {
             assert_eq!(hot.get(name), row.get(*name).map(Field::from), "{name}");
             assert_eq!(hot.get(name).map(Field::to_value).as_ref(), row.get(*name), "{name}");
         }
@@ -653,6 +697,30 @@ mod tests {
             {"_source": "zurg", "_sid": "e13", "file": "/f/e13"}, {"_source": "zurg", "_sid": "e14", "file": "/f/e14"}]}]});
         let got: Vec<_> = HotRow::of(0, &row).releases().map(|r| (r.sid.to_string(), r.index, r.file())).collect();
         assert_eq!(got, vec![("e13".to_string(), 0, Some("/f/e13".to_string())), ("e14".to_string(), 0, Some("/f/e14".to_string()))]);
+    }
+
+    #[test]
+    fn media_sort_keys_are_kept_as_the_media_give_them() {
+        let rows = [
+            serde_json::json!({"Media": [{"bitrate": 9000, "height": 1080, "duration": 5_400_000},
+                                         {"bitrate": 25000.5, "height": 2160, "duration": 5_399_000}]}),
+            serde_json::json!({"Media": [{"height": 720}, {"bitrate": null, "duration": null}]}),
+            serde_json::json!({"Media": [{"duration": 7.5, "bitrate": "12000"}]}),
+            serde_json::json!({"Media": []}),
+            serde_json::json!({"type": "show"}),
+        ];
+        for row in &rows {
+            let hot = HotRow::of(0, row);
+            for (sort, kept) in MEDIA_SORTS {
+                let want = media_sort_key(row.get("Media").and_then(Value::as_array), sort);
+                assert_eq!(hot.get(kept).map(Field::to_value), Some(want), "{sort} of {row}");
+            }
+        }
+        assert_eq!(media_sort_key(rows[0]["Media"].as_array(), "mediaBitrate"), serde_json::json!(25000.5));
+        assert_eq!(media_sort_key(rows[0]["Media"].as_array(), "mediaHeight"), serde_json::json!(2160));
+        assert_eq!(media_sort_key(rows[0]["Media"].as_array(), "duration"), serde_json::json!(5_400_000));
+        assert_eq!(media_sort_key(rows[1]["Media"].as_array(), "mediaBitrate"), Value::Null);
+        assert_eq!(media_sort_key(rows[1]["Media"].as_array(), "duration"), Value::Null);
     }
 
     #[test]

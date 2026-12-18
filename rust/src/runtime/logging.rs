@@ -28,15 +28,45 @@ struct Sink {
     rows: Vec<Value>,
 }
 
-/// A request target with every `X-Plex-Token` and `token` (a claim code) value masked, plain or URL-encoded (the
-/// `url=` of `/photo/:/transcode` carries one): the request line and `requests.log` are what
-/// people hand over for support. A real PMS's own log masks every token as a run of `x`.
-pub(crate) fn redact_tokens(target: &str) -> String {
+/// Text with every token masked: `X-Plex-Token=`, `token=` (a claim code), `access_token=` and
+/// `auth_token=` (rex's own plex.tv calls),
+/// plain or percent-encoded once or more (the `url=` of `/photo/:/transcode` carries one, and a url
+/// naming another transcode carries it twice); the `X-Plex-Token` and `Authorization` headers;
+/// a token-named value quoted as JSON or an XML attribute (plex.tv's `authToken="..."`); and a
+/// url's userinfo (`http://user:password@host`, card 859).
+/// The spellings `harness/scripts/redact.py` scrubs from real client traffic and rex-android's
+/// `redact()` hides. `log` applies it to every line, so a message that formats a url cannot
+/// leak one (card 850: artwork lines carried the token at INFO after card 295 masked only
+/// the request line); a value cut short is masked too, since its name comes first. A real
+/// PMS's own log masks every token as a run of `x`.
+pub(crate) fn redact_tokens(text: &str) -> String {
+    redact(text).into_owned()
+}
+
+fn redact(text: &str) -> std::borrow::Cow<'_, str> {
     static TOKEN: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
     TOKEN
-        .get_or_init(|| regex::Regex::new(r"(?i)(\b(?:x-plex-)?token(?:=|%3d))[A-Za-z0-9_.~-]+").unwrap())
-        .replace_all(target, "${1}xxxxxxxxxxxxxxxxxxxx")
-        .into_owned()
+        .get_or_init(|| {
+            // A name starts the text, follows a non-word character or a percent escape: in a
+            // url's encoded query `?token=` is `%3Ftoken%3D`, which no `\b` precedes. ASCII
+            // classes and boundaries keep the lazy DFA on every line.
+            regex::Regex::new(concat!(
+                r#"(?i-u)((?:%(?:25)*[0-9a-f]{2}|\b)(?:(?:x-plex-token|token|access_token|auth_token)(?:=|%(?:25)*3d)"#,
+                r#"|x-plex-token(?::|%(?:25)*3a)(?:\s|%(?:25)*20|\+)*)"#,
+                // A value runs on through `:`: Plex for Android's `X-Plex-Device-Notification-Token` is
+                // `<device id>:<push token>`, and stopping at the colon left the push token in the log.
+                r#"|"[a-z_-]*token"\s*:\s*"|\b[a-z_-]*token=")(?:[A-Za-z0-9_.~:-]|%(?:25)*3[aA])+"#,
+                // Base64 for these two: `+`, `/` and `=` are part of the value, never of a path.
+                r#"|((?:%(?:25)*[0-9a-f]{2}|\b)authorization(?::|%(?:25)*3a)(?:\s|%(?:25)*20|\+)*(?:bearer|basic)(?:\s|%(?:25)*20|\+)+)[A-Za-z0-9_.~+/=-]+"#,
+                r#"|((?:%(?:25)*[0-9a-f]{2}|\b)bearer(?:\s|%(?:25)*20|\+)+)[A-Za-z0-9_.~+/=-]{8,}"#,
+                // A url's `user:password@`, plain or percent-encoded (inside `url=`): its whole
+                // userinfo, as zurg's log masks it. Never past the authority's `/`, `?`, `#`.
+                r#"|(\b[a-z][a-z0-9+.-]*(?::|%(?:25)*3a)(?:/|%(?:25)*2f){2})"#,
+                r#"(?:[A-Za-z0-9._~!$&()*+,;=:-]|%(?:25)*(?:[015-9a-f][0-9a-f]|2[0-24-9a-e]|3[0-9a-e]|4[1-9a-f]))+(@|%(?:25)*40)"#,
+            ))
+            .unwrap()
+        })
+        .replace_all(text, "${1}${2}${3}${4}xxxxxxxxxxxxxxxxxxxx${5}")
 }
 
 static SINK: Mutex<Sink> = Mutex::new(Sink {
@@ -141,6 +171,8 @@ pub(crate) fn log(level: Level, message: &str) {
     if level == Level::Debug && !verbose() {
         return;
     }
+    let redacted = redact(message);
+    let message = redacted.as_ref();
     // One message is one line: request text (a percent-decoded path, a client's `/log`
     // message) carried line breaks that wrote lines of its choosing into Download Logs.
     let escaped;
@@ -331,6 +363,47 @@ fn crc32(data: &[u8]) -> u32 {
     !crc
 }
 
+/// A PLAYBACK report has a short correlation tag. The surrounding diagnostics
+/// contain the original client handle, request arguments and FFmpeg's local
+/// paths. Scrub those at export, including logs saved by earlier versions.
+/// Leave the operator's local diagnostics and the report itself intact.
+pub(crate) fn redact_playback_export(mut line: String) -> String {
+    static RULES: std::sync::OnceLock<[(regex::Regex, &'static str); 6]> = std::sync::OnceLock::new();
+    let rules = RULES.get_or_init(|| [
+        // Retain the operation, never its free-form query (which can include signed URLs).
+        (regex::Regex::new(r#"(/(?:video|music)/:/transcode/universal/[^?\s"]*)\?[^\s"]*"#).unwrap(), "${1}?[hidden]"),
+        (regex::Regex::new(r#"(/(?:video|music)/:/transcode/universal/session/|/transcode/sessions/)[^/?\s"]+"#).unwrap(), "${1}[session]"),
+        (regex::Regex::new(r#"(?i)([?&](?:session(?:id)?|x-plex-session-id(?:entifier)?)=|TIMELINE [^\n]*? session=)[^&\s"]+"#).unwrap(), "${1}[session]"),
+        // Keep the hardware capabilities after the executable and working directory.
+        (regex::Regex::new(r"(transcoder: ).+?(, hardware | \(REX_TRANSCODER picks | is not jellyfin-ffmpeg)").unwrap(), "${1}[paths hidden]${2}"),
+        (regex::Regex::new(r"\bTRANSCODE (?:\S+(: )|.+?( (?:run |start |stream\b|stopped\b|idle,|subtitle |seek to segment |segment |cannot |failed )))").unwrap(), "TRANSCODE [session]${1}${2}"),
+        // The last separator follows the executable or per-session directory, even on Windows.
+        (regex::Regex::new(r"(TRANSCODE \[session\]:? cannot (?:start|create) |transcoder off: cannot create ).+: ").unwrap(), "${1}[path hidden]: "),
+    ]);
+    // The verbose command has unquoted file names, including spaces, in filters
+    // and output arguments. Keep only the already-scrubbed input description.
+    if line.contains("TRANSCODE ") {
+        if let Some((prefix, args)) = line.split_once(": -hide_banner ") {
+            static INPUT: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+            let input = INPUT.get_or_init(|| {
+                regex::Regex::new(r"(?:-headers Authorization: <redacted> )?-user_agent rex/[0-9.]+ -i <source>").unwrap()
+            });
+            let mut summary = format!("{prefix}: [FFmpeg arguments hidden]");
+            if let Some(description) = input.find(args) {
+                summary.push(' ');
+                summary.push_str(description.as_str());
+            }
+            line = summary;
+        }
+    }
+    for (pattern, replacement) in rules {
+        if let std::borrow::Cow::Owned(changed) = pattern.replace_all(&line, *replacement) {
+            line = changed;
+        }
+    }
+    line
+}
+
 /// PMS's Download Logs filename (recorded from 1.43.5 on 2026-10-22).
 pub(super) fn archive_disposition() -> String {
     let tm = local(super::now());
@@ -344,7 +417,15 @@ impl super::Runtime {
     /// `log_archive`: Download Logs' zip of this process's own log, the requests it
     /// answered and the ones it could not route.
     pub(super) fn log_archive(&self) -> Vec<u8> {
-        let joined = |lines: &[String]| format!("{}\n", lines.join("\n"));
+        let joined = |lines: &[String]| {
+            let mut text = String::new();
+            if lines.is_empty() { text.push('\n'); }
+            for line in lines {
+                text.push_str(&redact_playback_export(redact_tokens(line)));
+                text.push('\n');
+            }
+            text
+        };
         let requests = &self.requests[self.requests.len().saturating_sub(2000)..];
         zip(&[
             ("Plex Media Server.log", joined(&lines())),
@@ -368,5 +449,60 @@ mod tests {
         assert_eq!(redact_tokens("/library?X-Plex-Token=abc123"), "/library?X-Plex-Token=xxxxxxxxxxxxxxxxxxxx");
         assert_eq!(redact_tokens("/myplex/claim?token=claim-SECRETabc123"), "/myplex/claim?token=xxxxxxxxxxxxxxxxxxxx");
         assert_eq!(redact_tokens("/rex/sources?accessToken=keep"), "/rex/sources?accessToken=keep");
+        // Plex for Android's push token, `<device id>:<push token>` (a Pixel 6's request, 2026-11-04).
+        assert_eq!(
+            redact_tokens("&X-Plex-Device-Notification-Token=devid123:APA91bPUSHsecret_x-y&X-Plex-Session-Id=1"),
+            "&X-Plex-Device-Notification-Token=xxxxxxxxxxxxxxxxxxxx&X-Plex-Session-Id=1"
+        );
+    }
+
+    /// Card 859: every case of the table rex-android's `redact()` checks too (the same file is
+    /// its `app/src/test/resources/redaction/log_redaction_cases.json`): its secrets gone, the
+    /// rest of the line kept.
+    #[test]
+    fn the_shared_redaction_cases_are_masked() {
+        let table: Value = serde_json::from_str(include_str!("../../../tests/fixtures/log_redaction_cases.json")).unwrap();
+        let mut failed = Vec::new();
+        for case in table["cases"].as_array().unwrap() {
+            let line = case["line"].as_str().unwrap();
+            let masked = redact_tokens(line);
+            let strings = |name: &str| case[name].as_array().unwrap().iter().map(|value| value.as_str().unwrap().to_string()).collect::<Vec<_>>();
+            if strings("secrets").iter().any(|secret| masked.contains(secret.as_str()))
+                || !strings("kept").iter().all(|kept| masked.contains(kept.as_str()))
+            {
+                failed.push(format!("{line}\n  -> {masked}"));
+            }
+        }
+        assert!(failed.is_empty(), "{}", failed.join("\n"));
+    }
+
+    /// Card 850: what `info!` formats reaches stderr, Download Logs and `filters=log` masked,
+    /// whatever line it is in and however the token is spelt, cut short by the line included.
+    #[test]
+    fn every_logged_line_has_its_tokens_masked() {
+        start_capture();
+        let url = "http://127.0.0.1:19920/library/metadata/1007/thumb/1?X-Plex-Token=SINK850abcdefghijklmnop";
+        let logged = [
+            format!("ARTWORK fetch {}", url.chars().take(110).collect::<String>()),
+            format!("ARTWORK 1007 posters -> {}", url.chars().take(80).collect::<String>()),
+            "artwork fetch failed for http://h/photo/:/transcode?url=http%3A%2F%2Fh%2Fx%3FX-Plex-Token%3DSINK850a%26w%3D1".into(),
+            "PLAYQUEUE 1 -> 1 item(s) from uri=server://m/x?X-Plex-Token%253DSINK850b".into(),
+            "unsupported url \"ftp://h/x?token=SINK850c\"".into(),
+            "CLIENT LOG [3] web: X-Plex-Token: SINK850d Authorization: Bearer SINK850e".into(),
+            "plex.tv answered {\"authToken\":\"SINK850f\"} <user authToken=\"SINK850g\"/>".into(),
+            "\"GET /photo/:/transcode?url=http%3A%2F%2Fh%2Fposter.jpg%3Ftoken%3DSINK850h%26w%3D1 HTTP/1.1\" 404".into(),
+            "\"POST /log?message=headers%20X-Plex-Token%3A%20SINK850i%20Authorization%3A%20Bearer%20SINK850j\" 200".into(),
+            "url=http%253A%252F%252Fh%252Fx%253Ftoken%253DSINK850k%2526access_token%253DSINK850l".into(),
+            "plex.tv servers.xml?auth_token=SINK850m failed".into(),
+        ];
+        for line in &logged {
+            log(Level::Info, line);
+        }
+        let kept: Vec<String> = lines().into_iter().filter(|line| line.contains("SINK850") || line.contains("ARTWORK 1007")).collect();
+        assert!(kept.iter().all(|line| !line.contains("SINK850")), "{kept:#?}");
+        assert!(
+            kept.iter().any(|line| line.ends_with("ARTWORK 1007 posters -> http://127.0.0.1:19920/library/metadata/1007/thumb/1?X-Plex-Token=xxxxxxxxxxxxxxxxxxxx")),
+            "{kept:#?}"
+        );
     }
 }

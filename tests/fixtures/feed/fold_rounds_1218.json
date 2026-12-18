@@ -1,0 +1,1541 @@
+{
+ "_about": "fun's rex (production library), 2026-12-18 after rex fec20d9a and zurg bf61c42b, read-only: Animaniacs (show 104981), Season 1 (118318) and the four rows on its index 66. 226969, 227032 and 227150 are You Risk Your Life (plex://episode/65dd8de4f97685e8c5508308, tmdb 1906360, tvdb 101996), one release each (EDGE2020, the SD DVD pack, the EDGE2020 Repack), each a row of one file. 118287 is 'Episode 66' (local://118287), the three releases' Jockey for Position files, which DMM places on tmdb 1906361 / tvdb 101998, ids Plex's agent lists for no episode, so on their numbers, S1E66. `_source` was rd everywhere; the test serves them as one source.",
+ "rows": {
+  "104981": {
+   "ratingKey": "104981",
+   "key": "/library/metadata/104981/children",
+   "guid": "plex://show/5d9c07fe2df347001e3a7d17",
+   "type": "show",
+   "title": "Animaniacs",
+   "summary": "The two Warner Brothers Yakko and Wakko and their Warner sister Dot had been (supposedly) created in the 1930's, but their cartoons were too screwy for the general public to handle. The three Warners were locked up in the studio water tower until they escaped in the 90's. There, they run wild, causing chaos everywhere!",
+   "year": 1993,
+   "thumb": "/library/metadata/104981/thumb/1791897222",
+   "art": "/library/metadata/104981/art/1791897222",
+   "librarySectionID": 2,
+   "librarySectionTitle": "TV Shows",
+   "librarySectionKey": "/library/sections/2",
+   "addedAt": 1791656706,
+   "updatedAt": 1791656706,
+   "childCount": 1,
+   "leafCount": 43,
+   "viewedLeafCount": 0,
+   "contentRating": "TV-Y7",
+   "studio": "Warner Bros. Animation",
+   "Genre": [
+    {
+     "tag": "Animation",
+     "id": 16771,
+     "filter": "genre=16771"
+    },
+    {
+     "tag": "Kids",
+     "id": 717119,
+     "filter": "genre=717119"
+    },
+    {
+     "tag": "Comedy",
+     "id": 244689,
+     "filter": "genre=244689"
+    },
+    {
+     "tag": "Family",
+     "id": 334175,
+     "filter": "genre=334175"
+    }
+   ],
+   "Country": [
+    {
+     "tag": "United States of America",
+     "id": 387550,
+     "filter": "country=387550"
+    }
+   ],
+   "Role": [
+    {
+     "tag": "Rob Paulsen",
+     "role": "Yakko / Pinky (voice)",
+     "thumb": "https://image.tmdb.org/t/p/w185/7buvKWIjPlspqruaO3b28V5owJr.jpg",
+     "tagKey": "edfd02e57839b601a5dfba08",
+     "id": 828092,
+     "filter": "actor=828092"
+    },
+    {
+     "tag": "Jess Harnell",
+     "role": "Wakko (voice)",
+     "thumb": "https://image.tmdb.org/t/p/w185/zQ2zg7PL3ut4JhfXMKSRV4FMnxR.jpg",
+     "tagKey": "d633535cb55e8b987a0668b4",
+     "id": 763495,
+     "filter": "actor=763495"
+    },
+    {
+     "tag": "Tress MacNeille",
+     "role": "Dot (voice)",
+     "thumb": "https://image.tmdb.org/t/p/w185/gI2LsgByvSffQY34vabVnPmrHzw.jpg",
+     "tagKey": "2d50b3bacecab8bc6d7ac056",
+     "id": 797216,
+     "filter": "actor=797216"
+    },
+    {
+     "tag": "Maurice LaMarche",
+     "role": "The Brain / Squit (voice)",
+     "thumb": "https://image.tmdb.org/t/p/w185/qCiL3EYAhLcNo0rNj5pczWo9MwG.jpg",
+     "tagKey": "df0f06bfab88d6a4cf77c4dc",
+     "id": 95071,
+     "filter": "actor=95071"
+    },
+    {
+     "tag": "Sherri Stoner",
+     "role": "Slappy Squirrel (voice)",
+     "thumb": "https://image.tmdb.org/t/p/w185/8ayLtCDHqjk0YaieMBElSr5MPj1.jpg",
+     "tagKey": "5e45199fcbe4d7e72326b429",
+     "id": 459551,
+     "filter": "actor=459551"
+    },
+    {
+     "tag": "Chick Vennera",
+     "role": "Pesto (voice)",
+     "thumb": "https://image.tmdb.org/t/p/w185/fTuY5IhTGVEYES6LFZhbuRgZwVW.jpg",
+     "tagKey": "b028dd5d8eee73708421735d",
+     "id": 362950,
+     "filter": "actor=362950"
+    }
+   ],
+   "audienceRating": 8.0,
+   "tagline": "They're zany to the max!",
+   "Guid": [
+    {
+     "id": "imdb://tt0105941"
+    },
+    {
+     "id": "tmdb://82"
+    }
+   ],
+   "_poster_url": "https://image.tmdb.org/t/p/w342/c1b2UtrhbMOdHKISB2ZvINo9eyc.jpg",
+   "_art_url": "https://image.tmdb.org/t/p/w1280/8TThBwlIZnzCFkj21rv5Nv2lTNG.jpg",
+   "Location": [
+    {
+     "path": "/mnt/zurg/shows/Animaniacs.S03.1080p.UPSCALED.DD.5.1.x265-EDGE2020"
+    },
+    {
+     "path": "/mnt/zurg/shows/Animaniacs.S01.1080p.UPSCALED.DD.5.1.x265-EDGE2020"
+    },
+    {
+     "path": "/mnt/zurg/shows/Animaniacs.S01.Repack.1080p.UPSCALED.DD.5.1.x265-EDGE2020"
+    },
+    {
+     "path": "/mnt/zurg/shows/Animaniacs.S04.1080p.UPSCALED.DD.5.1.x265-EDGE2020"
+    },
+    {
+     "path": "/mnt/zurg/shows/Animaniacs.S05.1080p.UPSCALED.DD.5.1.x265-EDGE2020"
+    },
+    {
+     "path": "/mnt/zurg/shows/Animaniacs"
+    }
+   ],
+   "slug": "animaniacs",
+   "Rating": [
+    {
+     "image": "themoviedb://image.rating",
+     "value": 8.0,
+     "type": "audience"
+    }
+   ],
+   "audienceRatingImage": "themoviedb://image.rating",
+   "UltraBlurColors": {
+    "topLeft": "1a1a1e",
+    "topRight": "24242a",
+    "bottomRight": "15151a",
+    "bottomLeft": "1f1f26"
+   },
+   "index": 1,
+   "_identity": "tmdb:82",
+   "_scanned": true,
+   "_thumbFor": "https://image.tmdb.org/t/p/w342/c1b2UtrhbMOdHKISB2ZvINo9eyc.jpg",
+   "_artFor": "https://image.tmdb.org/t/p/w1280/8TThBwlIZnzCFkj21rv5Nv2lTNG.jpg",
+   "_titleGuid": "plex://show/5d9c07fe2df347001e3a7d17",
+   "_described": 4,
+   "_theme_url": "https://tvthemes.plexapp.com/72879.mp3",
+   "_clearLogo_url": "https://metadata-static.plex.tv/0/009125463f/016fe9d88388d6085dcc8390dd15a927.png",
+   "_squareArt_url": "https://metadata-static.plex.tv/c/gracenote/c06dbc84fe6af8fba0a41a6f38527318.jpg",
+   "theme": "/library/metadata/104981/theme/1794272813",
+   "_themeFor": "https://tvthemes.plexapp.com/72879.mp3",
+   "_clearLogo": "/library/metadata/104981/clearLogo/1794272813",
+   "_clearLogoFor": "https://metadata-static.plex.tv/0/009125463f/016fe9d88388d6085dcc8390dd15a927.png",
+   "_squareArt": "/library/metadata/104981/squareArt/1794272813",
+   "_squareArtFor": "https://metadata-static.plex.tv/c/gracenote/c06dbc84fe6af8fba0a41a6f38527318.jpg"
+  },
+  "118318": {
+   "ratingKey": "118318",
+   "key": "/library/metadata/118318/children",
+   "type": "season",
+   "guid": "plex://season/65dd8dbef97685e8c5506592",
+   "title": "Season 1",
+   "index": 1,
+   "parentIndex": 1,
+   "Guid": [
+    {
+     "id": "tvdb://4929"
+    }
+   ],
+   "summary": "",
+   "parentRatingKey": "104981",
+   "parentKey": "/library/metadata/104981",
+   "parentTitle": "Animaniacs",
+   "parentGuid": "plex://show/5d9c07fe2df347001e3a7d17",
+   "thumb": "/library/metadata/118318/thumb/1792733959",
+   "art": "/library/metadata/104981/art/1791897222",
+   "librarySectionID": 2,
+   "librarySectionTitle": "TV Shows",
+   "librarySectionKey": "/library/sections/2",
+   "addedAt": 1791674553,
+   "updatedAt": 1791674553,
+   "leafCount": 146,
+   "viewedLeafCount": 0,
+   "parentStudio": "Warner Bros. Animation",
+   "parentYear": 1993,
+   "_poster_url": "https://artworks.thetvdb.com/banners/seasons/72879-1-2.jpg",
+   "_art_url": "https://image.tmdb.org/t/p/original/8TThBwlIZnzCFkj21rv5Nv2lTNG.jpg",
+   "UltraBlurColors": {
+    "topLeft": "1a1a1e",
+    "topRight": "24242a",
+    "bottomRight": "15151a",
+    "bottomLeft": "1f1f26"
+   },
+   "parentSlug": "animaniacs",
+   "_scanned": true,
+   "_thumbFor": "https://artworks.thetvdb.com/banners/seasons/72879-1-2.jpg",
+   "_artFor": "https://image.tmdb.org/t/p/original/8TThBwlIZnzCFkj21rv5Nv2lTNG.jpg",
+   "parentThumb": "/library/metadata/104981/thumb/1791897222",
+   "parentTheme": "/library/metadata/104981/theme/1794272813"
+  },
+  "226969": {
+   "ratingKey": "226969",
+   "key": "/library/metadata/226969",
+   "guid": "plex://episode/65dd8de4f97685e8c5508308",
+   "type": "episode",
+   "title": "You Risk Your Life",
+   "summary": "Greek playwright Aristotle tries to win cash and prizes on \"You Risk Your Life,\" a game show hosted by Yakko.",
+   "duration": 258336,
+   "addedAt": 1797213710,
+   "updatedAt": 1797213710,
+   "thumb": "/library/metadata/226969/thumb/1797213712",
+   "art": "/library/metadata/104981/art/1797213710",
+   "Media": [
+    {
+     "id": 22696900,
+     "duration": 258336,
+     "bitrate": 4324,
+     "width": 1424,
+     "height": 960,
+     "aspectRatio": 1.33,
+     "audioChannels": 6,
+     "audioCodec": "ac3",
+     "videoCodec": "hevc",
+     "videoResolution": "720",
+     "container": "mkv",
+     "videoFrameRate": "30p",
+     "videoProfile": "main 10",
+     "audioProfile": null,
+     "Part": [
+      {
+       "id": 2269690,
+       "key": "/library/parts/2269690/1797213710/file.mkv",
+       "duration": 258336,
+       "file": "/mnt/zurg/shows/Animaniacs.S01.1080p.UPSCALED.DD.5.1.x265-EDGE2020/Animaniacs.S01E66.You.Risk.Your.Life.1080p.UPSCALED.DD.5.1.H.265.-EDGE2020.mkv",
+       "size": 139640225,
+       "container": "mkv",
+       "videoProfile": "main 10",
+       "audioProfile": null,
+       "Stream": [
+        {
+         "id": 226969001,
+         "streamType": 1,
+         "codec": "hevc",
+         "index": 0,
+         "streamIdentifier": null,
+         "width": 1424,
+         "height": 960,
+         "profile": "main 10",
+         "level": 120,
+         "refFrames": null,
+         "bitDepth": 10,
+         "chromaSubsampling": "4:2:0",
+         "chromaLocation": null,
+         "codedHeight": null,
+         "codedWidth": null,
+         "codecID": null,
+         "colorPrimaries": null,
+         "colorTrc": null,
+         "colorSpace": null,
+         "colorRange": "tv",
+         "frameRate": 30.0,
+         "scanType": null,
+         "default": true,
+         "displayTitle": "720p",
+         "extendedDisplayTitle": "720p (HEVC Main 10)"
+        },
+        {
+         "id": 226969002,
+         "streamType": 2,
+         "codec": "ac3",
+         "index": 1,
+         "streamIdentifier": null,
+         "channels": 6,
+         "audioChannelLayout": "5.1(side)",
+         "samplingRate": 48000,
+         "bitDepth": null,
+         "selected": true,
+         "default": true,
+         "language": "English",
+         "languageCode": "eng",
+         "languageTag": "en",
+         "bitrate": 448,
+         "displayTitle": "English (AC3 5.1)",
+         "extendedDisplayTitle": "English (AC3 5.1)"
+        },
+        {
+         "id": 226969003,
+         "streamType": 3,
+         "canAutoSync": false,
+         "codec": "srt",
+         "index": 2,
+         "streamIdentifier": null,
+         "default": true,
+         "language": "English",
+         "languageCode": "eng",
+         "languageTag": "en",
+         "title": "",
+         "displayTitle": "English",
+         "extendedDisplayTitle": " (English SRT)",
+         "selected": true
+        }
+       ]
+      }
+     ],
+     "hasVoiceActivity": false,
+     "_chapters": [
+      {
+       "id": 22696900001,
+       "index": 1,
+       "startTimeOffset": 0,
+       "endTimeOffset": 96597,
+       "tag": "Chapter 1"
+      },
+      {
+       "id": 22696900002,
+       "index": 2,
+       "startTimeOffset": 96597,
+       "endTimeOffset": 258336,
+       "tag": "Chapter 2"
+      }
+     ],
+     "_hash": "70f7cbf409b6607540b7904dba8ef69edc8cc264",
+     "_probe": "ef829fd3940394d32632331bfcbac2e4"
+    }
+   ],
+   "_identity": "tmdb:82",
+   "_release": "Animaniacs.S01.1080p.UPSCALED.DD.5.1.x265-EDGE2020",
+   "_hash": "70f7cbf409b6607540b7904dba8ef69edc8cc264",
+   "_source": "rd",
+   "_sid": "shows/Animaniacs.S01.1080p.UPSCALED.DD.5.1.x265-EDGE2020/Animaniacs.S01E66.You.Risk.Your.Life.1080p.UPSCALED.DD.5.1.H.265.-EDGE2020.mkv",
+   "_path": "shows/Animaniacs.S01.1080p.UPSCALED.DD.5.1.x265-EDGE2020/Animaniacs.S01E66.You.Risk.Your.Life.1080p.UPSCALED.DD.5.1.H.265.-EDGE2020.mkv",
+   "_ids": {
+    "imdb": "tt0105941",
+    "tmdb": "82",
+    "tvdb": "72879"
+   },
+   "_group": "shows/Animaniacs.S01.1080p.UPSCALED.DD.5.1.x265-EDGE2020",
+   "_folder": "",
+   "_placed": {
+    "kind": "episode",
+    "season": 1,
+    "episode": 64,
+    "tmdb_episode": 1906360,
+    "tvdb_episode": 101996
+   },
+   "year": 1993,
+   "originallyAvailableAt": "1993-10-25",
+   "contentRating": "TV-Y7",
+   "_poster_url": "https://artworks.thetvdb.com/banners/episodes/72879/101996.jpg",
+   "_described": 4,
+   "index": 66,
+   "parentIndex": 1,
+   "grandparentTitle": "Animaniacs",
+   "Role": [
+    {
+     "tag": "Rob Paulsen",
+     "tagKey": "5d77683454f42c001f8c427d",
+     "role": "Yakko / Pinky (voice)",
+     "thumb": "https://metadata-static.plex.tv/5/people/502b7e54253f7679ab3d74e6f2815da8.jpg",
+     "id": 828092,
+     "filter": "actor=828092"
+    },
+    {
+     "tag": "Jess Harnell",
+     "tagKey": "5d77682985719b001f3a1318",
+     "role": "Wakko (voice)",
+     "thumb": "https://metadata-static.plex.tv/4/people/4f0c5e626a22a7ae2eeddf933dc9a782.jpg",
+     "id": 763495,
+     "filter": "actor=763495"
+    },
+    {
+     "tag": "Tress MacNeille",
+     "tagKey": "5d7768267e9a3c0020c6ab13",
+     "role": "Dot (voice)",
+     "thumb": "https://metadata-static.plex.tv/3/people/35789c0b249ce651330a7ccc5d5e6ec0.jpg",
+     "id": 797216,
+     "filter": "actor=797216"
+    },
+    {
+     "tag": "Maurice LaMarche",
+     "tagKey": "5d776827880197001ec90a8a",
+     "role": "The Brain / Squit (voice)",
+     "thumb": "https://metadata-static.plex.tv/7/people/7ef61d0ba49c2a22ab6040875d58c367.jpg",
+     "id": 95071,
+     "filter": "actor=95071"
+    },
+    {
+     "tag": "Sherri Stoner",
+     "tagKey": "5d77685961141d001fb19276",
+     "role": "Slappy Squirrel (voice)",
+     "thumb": "https://metadata-static.plex.tv/c/people/c4a31f75d9e0140d6f96c7402a32a52e.jpg",
+     "id": 459551,
+     "filter": "actor=459551"
+    },
+    {
+     "tag": "Chick Vennera",
+     "tagKey": "5d77682b6f4521001ea9a256",
+     "role": "Pesto (voice)",
+     "thumb": "https://metadata-static.plex.tv/people/5d77682b6f4521001ea9a256.jpg",
+     "id": 362950,
+     "filter": "actor=362950"
+    },
+    {
+     "tag": "John Mariano",
+     "tagKey": "5d7768323c3c2a001fbcd59b",
+     "role": "Bobby (voice)",
+     "thumb": "https://metadata-static.plex.tv/people/5d7768323c3c2a001fbcd59b.jpg",
+     "id": 295328,
+     "filter": "actor=295328"
+    },
+    {
+     "tag": "Nathan Ruegger",
+     "tagKey": "5ec40af89864f4004326753e",
+     "role": "Skippy Squirrel (voice)",
+     "thumb": "https://metadata-static.plex.tv/4/people/47945395783e14a98a07efa7663851ba.jpg",
+     "id": 633803,
+     "filter": "actor=633803"
+    },
+    {
+     "tag": "Frank Welker",
+     "tagKey": "5d7768255af944001f1f63df",
+     "role": "Runt / Buttons (voice)",
+     "thumb": "https://metadata-static.plex.tv/a/people/ab695f1e23f3dbe35bbcdf543c870409.jpg",
+     "id": 806141,
+     "filter": "actor=806141"
+    },
+    {
+     "tag": "Nancy Cartwright",
+     "tagKey": "5d7768267e9a3c0020c6ab0e",
+     "role": "Mindy (voice)",
+     "thumb": "https://metadata-static.plex.tv/1/people/1f223f9890bb9504eb619c2ef7327ee0.jpg",
+     "id": 739069,
+     "filter": "actor=739069"
+    },
+    {
+     "tag": "Bernadette Peters",
+     "tagKey": "5d7768313c3c2a001fbcd14d",
+     "role": "Rita (voice)",
+     "thumb": "https://metadata-static.plex.tv/f/people/fab021674744f77295711e454a089818.jpg",
+     "id": 529086,
+     "filter": "actor=529086"
+    }
+   ],
+   "Writer": [
+    {
+     "tag": "Paul Rugg",
+     "tagKey": "614103805d44fddf0d75d3f8",
+     "role": "Writer",
+     "thumb": "https://metadata-static.plex.tv/d/people/d83f02bf8e2849b675293b7f991658d9.jpg",
+     "id": 833874,
+     "filter": "writer=833874"
+    }
+   ],
+   "Guid": [
+    {
+     "id": "tmdb://1906360"
+    },
+    {
+     "id": "tvdb://101996"
+    }
+   ],
+   "_identify": {
+    "source": "placed",
+    "imdb": "tt0105941",
+    "tmdb": 82,
+    "plex": "plex://show/5d9c07fe2df347001e3a7d17"
+   },
+   "librarySectionID": 2,
+   "librarySectionTitle": "TV Shows",
+   "librarySectionKey": "/library/sections/2",
+   "parentRatingKey": "118318",
+   "parentKey": "/library/metadata/118318",
+   "parentTitle": "Season 1",
+   "parentThumb": "/library/metadata/118318/thumb/1792733959",
+   "grandparentRatingKey": "104981",
+   "grandparentKey": "/library/metadata/104981",
+   "grandparentThumb": "/library/metadata/104981/thumb/1791897222",
+   "grandparentArt": "/library/metadata/104981/art/1791897222",
+   "grandparentGuid": "plex://show/5d9c07fe2df347001e3a7d17",
+   "parentGuid": "plex://season/65dd8dbef97685e8c5506592",
+   "_own_content_rating": true,
+   "_art_url": "https://image.tmdb.org/t/p/original/8TThBwlIZnzCFkj21rv5Nv2lTNG.jpg",
+   "UltraBlurColors": {
+    "topLeft": "1a1a1e",
+    "topRight": "24242a",
+    "bottomRight": "15151a",
+    "bottomLeft": "1f1f26"
+   },
+   "grandparentSlug": "animaniacs",
+   "_scanned": true,
+   "_thumbFor": "https://artworks.thetvdb.com/banners/episodes/72879/101996.jpg",
+   "_artFor": "https://image.tmdb.org/t/p/original/8TThBwlIZnzCFkj21rv5Nv2lTNG.jpg"
+  },
+  "227032": {
+   "ratingKey": "227032",
+   "key": "/library/metadata/227032",
+   "guid": "plex://episode/65dd8de4f97685e8c5508308",
+   "type": "episode",
+   "title": "You Risk Your Life",
+   "summary": "Greek playwright Aristotle tries to win cash and prizes on \"You Risk Your Life,\" a game show hosted by Yakko.",
+   "duration": 220128,
+   "addedAt": 1797213710,
+   "updatedAt": 1797213710,
+   "thumb": "/library/metadata/227032/thumb/1797213712",
+   "art": "/library/metadata/104981/art/1797213710",
+   "Media": [
+    {
+     "id": 22703200,
+     "duration": 220128,
+     "bitrate": 1669,
+     "width": 704,
+     "height": 480,
+     "aspectRatio": 1.33,
+     "audioChannels": 6,
+     "audioCodec": "ac3",
+     "videoCodec": "h264",
+     "videoResolution": "480",
+     "container": "mkv",
+     "videoFrameRate": "NTSC",
+     "videoProfile": "main",
+     "audioProfile": null,
+     "Part": [
+      {
+       "id": 2270320,
+       "key": "/library/parts/2270320/1797213710/file.mkv",
+       "duration": 220128,
+       "file": "/mnt/zurg/shows/Animaniacs/Animaniacs - 1x66 - You Risk Your Life - SD DVD.mkv",
+       "size": 45911532,
+       "container": "mkv",
+       "videoProfile": "main",
+       "audioProfile": null,
+       "Stream": [
+        {
+         "id": 227032001,
+         "streamType": 1,
+         "codec": "h264",
+         "index": 0,
+         "streamIdentifier": null,
+         "width": 704,
+         "height": 480,
+         "profile": "main",
+         "level": 30,
+         "refFrames": null,
+         "bitDepth": 8,
+         "chromaSubsampling": "4:2:0",
+         "chromaLocation": null,
+         "codedHeight": null,
+         "codedWidth": null,
+         "codecID": null,
+         "colorPrimaries": null,
+         "colorTrc": null,
+         "colorSpace": "smpte170m",
+         "colorRange": "tv",
+         "frameRate": 29.97,
+         "scanType": "progressive",
+         "pixelAspectRatio": "79:88",
+         "anamorphic": true,
+         "language": "English",
+         "languageCode": "eng",
+         "languageTag": "en",
+         "displayTitle": "480p",
+         "extendedDisplayTitle": "480p (H.264)"
+        },
+        {
+         "id": 227032002,
+         "streamType": 2,
+         "codec": "ac3",
+         "index": 1,
+         "streamIdentifier": null,
+         "channels": 6,
+         "audioChannelLayout": "5.1(side)",
+         "samplingRate": 48000,
+         "bitDepth": null,
+         "selected": true,
+         "language": "English",
+         "languageCode": "eng",
+         "languageTag": "en",
+         "bitrate": 448,
+         "displayTitle": "English (AC3 5.1)",
+         "extendedDisplayTitle": "English (AC3 5.1)"
+        },
+        {
+         "id": 2000001381,
+         "key": "/library/streams/2000001381",
+         "streamType": 3,
+         "canAutoSync": false,
+         "codec": "srt",
+         "language": "English",
+         "languageTag": "eng",
+         "languageCode": "eng",
+         "format": "srt",
+         "providerTitle": "OpenSubtitles",
+         "score": "3464",
+         "sourceKey": "/library/streams/2929427",
+         "title": "Animaniacs 64 - Lookit the Fuzzy Heads_ No Face Like Home.English",
+         "transient": "1",
+         "userID": "1",
+         "displayTitle": "English",
+         "extendedDisplayTitle": "Animaniacs 64 - Lookit the Fuzzy Heads_ No Face Like Home.English (English SRT OpenSubtitles)",
+         "_content": "1\n00:00:04,801 --> 00:00:06,801\n[***]\n\n2\n00:00:12,901 --> 00:00:16,067\nOkay, see, one time\nin the cafeteria,\n\n3\n00:00:16,067 --> 00:00:18,968\nRandy Beaman was eating\na bologna sandwich,\n\n4\n00:00:18,968 --> 00:00:21,000\nthen Jason made\nthis gross noise:\n\n5\n00:00:21,000 --> 00:00:22,367\n[BLOWS RASPBERRY]\n\n6\n00:00:22,367 --> 00:00:26,167\nAnd Randy Beaman laughed so hard\nbologna came out his nose.\n\n7\n00:00:26,167 --> 00:00:27,868\nReally.\n\n8\n00:00:27,868 --> 00:00:28,868\n'Kay, bye.\n\n9\n00:00:28,868 --> 00:00:30,868\n[***]\n\n10\n00:00:33,601 --> 00:00:35,267\n[***]\n\n11\n00:00:35,267 --> 00:00:38,501\nANNOUNCER:\n Newsreel of the Stars.\n\n12\n00:00:40,767 --> 00:00:43,000\n Dateline: Hollywood, 1930.\n\n13\n00:00:43,000 --> 00:00:44,501\n The Warner Brothers studio,\n\n14\n00:00:44,501 --> 00:00:47,501\n home of the biggest stars\n in Tinseltown.\n\n15\n00:00:47,501 --> 00:00:49,901\n Here at the studio's\n new Animation Department,\n\n16\n00:00:49,901 --> 00:00:53,267\n the artists toil endlessly\n to come up with cartoon stars,\n\n17\n00:00:53,267 --> 00:00:55,601\n ultimately creating\n three new characters:\n\n18\n00:00:55,601 --> 00:00:58,601\n The Warner brothers\n and their sister, Dot.\n\n19\n00:00:58,601 --> 00:01:01,267\nWARNERS:\nHello, Nurse!\n\n20\n00:01:01,267 --> 00:01:06,000\nANNOUNCER:\n Unfortunately, the Warner kids\n were totally out of control...\n\n21\n00:01:08,200 --> 00:01:10,767\n and sent the animators\n running to the hills.\n\n22\n00:01:10,767 --> 00:01:12,067\nALL:\nBye.\n\n23\n00:01:12,067 --> 00:01:14,701\nBoingie! Boingie! Boingie!\nBoingie!\n\n24\n00:01:14,701 --> 00:01:17,701\nANNOUNCER:\n The trio ran amok\n throughout the studio,\n\n25\n00:01:17,701 --> 00:01:19,934\n creating utter chaos.\n\n26\n00:01:23,300 --> 00:01:25,167\n[SCREAMING]\n\n27\n00:01:25,167 --> 00:01:27,434\nANNOUNCER:\n Finally, they were captured.\n\n28\n00:01:29,400 --> 00:01:32,901\n The Warners' films,\n which made absolutely no sense,\n\n29\n00:01:32,901 --> 00:01:34,734\n were locked away\n in the studio vault,\n\n30\n00:01:34,734 --> 00:01:36,067\n never to be released.\n\n31\n00:01:37,567 --> 00:01:41,167\n As for the Warners themselves,\n who made even less sense,\n\n32\n00:01:41,167 --> 00:01:43,734\n they were locked away\n in the studio water tower,\n\n33\n00:01:43,734 --> 00:01:45,367\n also never to be released.\n\n34\n00:01:47,234 --> 00:01:49,367\n Publicly, the studio\n has disavowed\n\n35\n00:01:49,367 --> 00:01:51,267\n any knowledge\n of the Warners' existence\n\n36\n00:01:51,267 --> 00:01:55,033\n to this very day,\n when the Warners escaped.\n\n37\n00:01:56,767 --> 00:01:58,601\n[***]\n\n38\n00:01:58,601 --> 00:02:02,067\nALL:\n* It's time for Animaniacs *\n\n39\n00:02:02,067 --> 00:02:04,701\n* And we're zany to the max *\n\n40\n00:02:04,701 --> 00:02:06,501\n* So just sit back and relax *\n\n41\n00:02:06,501 --> 00:02:08,167\n* You'll laugh\nTill you collapse *\n\n42\n00:02:08,167 --> 00:02:10,567\n* We're Animaniacs *\n\n43\n00:02:10,567 --> 00:02:12,367\nBOTH:\n* Come join\nThe Warner brothers *\n\n44\n00:02:12,367 --> 00:02:14,000\n* And the Warner sister, Dot *\n\n45\n00:02:14,000 --> 00:02:16,968\nALL:\n* Just for fun we run around\nThe Warner movie lot *\n\n46\n00:02:16,968 --> 00:02:19,634\n* They lock us in the tower\nWhenever we get caught *\n\n47\n00:02:19,634 --> 00:02:21,367\n* But we break loose\nAnd then vamoose *\n\n48\n00:02:21,367 --> 00:02:22,567\n* And now you know the plot *\n\n49\n00:02:22,567 --> 00:02:25,100\n* We're Animaniacs *\n\n50\n00:02:25,100 --> 00:02:28,033\n * Dot is cute and Yakko yaks *\n\n51\n00:02:28,033 --> 00:02:29,400\n * Wakko packs away the snacks *\n\n52\n00:02:29,400 --> 00:02:31,133\n * While Bill Clinton\n Plays the sax *\n\n53\n00:02:31,133 --> 00:02:33,167\n* We're Animaniacs *\n\n54\n00:02:34,267 --> 00:02:35,534\n * Meet Pinky and the Brain *\n\n55\n00:02:35,534 --> 00:02:37,000\n * Who want to rule\n The universe *\n\n56\n00:02:37,000 --> 00:02:38,367\n * Goodfeathers flock together *\n\n57\n00:02:38,367 --> 00:02:39,901\n * Slappy whacks 'em\n With her purse *\n\n58\n00:02:39,901 --> 00:02:41,200\n * Buttons chases Mindy *\n\n59\n00:02:41,200 --> 00:02:42,734\n * While Rita sings a verse *\n\n60\n00:02:42,734 --> 00:02:44,467\n* The writers flipped\nWe have no script *\n\n61\n00:02:44,467 --> 00:02:45,634\n* Why bother to rehearse? *\n\n62\n00:02:45,634 --> 00:02:48,400\n* We're Animaniacs *\n\n63\n00:02:48,400 --> 00:02:51,234\n* We have pay-or-play\nContracts *\n\n64\n00:02:51,234 --> 00:02:52,667\n* We're zany to the max *\n\n65\n00:02:52,667 --> 00:02:54,334\n* There's bologna\nIn our slacks *\n\n66\n00:02:54,334 --> 00:02:55,901\n* We're Animan-y *\n\n67\n00:02:55,901 --> 00:02:57,234\n* Totally insane-y *\n\n68\n00:02:57,234 --> 00:02:58,767\n* Shirley MacLaine-y *\n\n69\n00:02:58,767 --> 00:03:01,000\n* Animaniacs *\n\n70\n00:03:01,000 --> 00:03:02,467\n* Those are the facts *\n\n71\n00:03:05,834 --> 00:03:07,834\n[***]\n\n72\n00:03:19,667 --> 00:03:20,667\nHuh?\n\n73\n00:03:24,167 --> 00:03:25,934\nGiddyap!\n\n74\n00:03:25,934 --> 00:03:27,567\n[HORSE WHINNIES]\n\n75\n00:03:36,667 --> 00:03:38,701\n[***]\n\n76\n00:03:42,534 --> 00:03:44,534\n[***]\n\n77\n00:03:47,400 --> 00:03:49,767\nDR. SCRATCHANSNIFF:\nToday, my little Warner friends,\n\n78\n00:03:49,767 --> 00:03:52,734\nI don't want to ask you\nany boring questions.\n\n79\n00:03:52,734 --> 00:03:53,734\nSo can we go then?\n\n80\n00:03:53,734 --> 00:03:54,968\nWait, wait, wait.\n\n81\n00:03:54,968 --> 00:03:57,234\nWouldn't you like to hear\nmy fun new idea?\n\n82\n00:03:57,234 --> 00:04:00,667\nI thought you said\nno boring questions.\n\n83\n00:04:00,667 --> 00:04:02,267\n[LAUGHS]\n\n84\n00:04:02,267 --> 00:04:04,901\nToday, I want to try\na little group session,\n\n85\n00:04:04,901 --> 00:04:08,501\nand so I've invited one of\nmy other patients to join us.\n\n86\n00:04:08,501 --> 00:04:11,033\nWho is it? One of those cute\nlittle Olsen twins?\n\n87\n00:04:11,033 --> 00:04:15,534\nNo, but it is a fellow\nWarner Brothers employee.\n\n88\n00:04:15,534 --> 00:04:17,200\nYour other patient\nis here, doctor.\n\n89\n00:04:17,200 --> 00:04:19,100\nVery well. Send her in.\n\n90\n00:04:19,100 --> 00:04:21,434\nNow, she may be shy\nand bashful,\n\n91\n00:04:21,434 --> 00:04:22,834\nand unwilling to chitchat,\n\n92\n00:04:22,834 --> 00:04:25,067\nso please be polite,\nokey-dokeys?\n\n93\n00:04:25,067 --> 00:04:26,467\nALL:\nOkey-dokeys.\n\n94\n00:04:26,467 --> 00:04:27,901\n[***]\n\n95\n00:04:27,901 --> 00:04:32,601\n* Oh, where, oh, where\nHas my little dog gone, baby? *\n\n96\n00:04:32,601 --> 00:04:34,200\nALL:\nElmyra!\n\n97\n00:04:34,200 --> 00:04:36,567\nHiya, Mr. Doctor Man.\n\n98\n00:04:36,567 --> 00:04:39,734\nDo you wanna look\ninside my little head?\n\n99\n00:04:39,734 --> 00:04:42,033\nWell, heh-heh, yes, perhaps.\n\n100\n00:04:42,033 --> 00:04:45,567\nBut first, I want you to meet\nsome other patients of mine.\n\n101\n00:04:45,567 --> 00:04:47,067\nOohh!\n\n102\n00:04:47,067 --> 00:04:49,634\nLook at the cute fuzzy heads!\n\n103\n00:04:49,634 --> 00:04:55,501\nWhat are you? Puppies?\nKitties? Big fuzzy buggies?\n\n104\n00:04:55,501 --> 00:04:57,167\nBOTH:\nWe're the Warner brothers.\n\n105\n00:04:57,167 --> 00:04:59,467\nAnd the Warner sister.\n\n106\n00:04:59,467 --> 00:05:01,567\nWell, I'm the Warner hugger\nand kisser,\n\n107\n00:05:01,567 --> 00:05:04,100\nand squeezer\ninto itty-bitty pieces.\n\n108\n00:05:04,100 --> 00:05:05,767\nNice to meet you.\n\n109\n00:05:05,767 --> 00:05:08,200\nOkay, now, everyone,\nlet's settle down,\n\n110\n00:05:08,200 --> 00:05:12,701\nand let's all have fun\nwith Mr. Puppet Head.\n\n111\n00:05:12,701 --> 00:05:14,334\nOohh!\n\n112\n00:05:14,334 --> 00:05:17,267\nI love Mr. Puppet Head!\n\n113\n00:05:17,267 --> 00:05:19,267\nALL:\nFigures.\n\n114\n00:05:19,267 --> 00:05:20,834\n[SQUEAKY VOICE]\nHello, everybody.\n\n115\n00:05:20,834 --> 00:05:23,400\nHello, Mr. Puppet Head.\n\n116\n00:05:23,400 --> 00:05:25,267\n[GIGGLES]\n\n117\n00:05:25,267 --> 00:05:27,267\n[NORMAL VOICE]\nIs there something you kiddies\n\n118\n00:05:27,267 --> 00:05:29,067\nwould like to share\nwith Mr. Puppet Head?\n\n119\n00:05:31,901 --> 00:05:32,901\nNope.\n\n120\n00:05:32,901 --> 00:05:34,667\nNot me.\n\n121\n00:05:34,667 --> 00:05:36,234\nI'd like to share.\n\n122\n00:05:36,234 --> 00:05:38,400\nGood. What?\n\n123\n00:05:38,400 --> 00:05:40,067\nThis.\n\n124\n00:05:40,067 --> 00:05:42,801\nNaughty puppet.\n\n125\n00:05:42,801 --> 00:05:44,467\nYi-yi-yi! I mean:\n\n126\n00:05:44,467 --> 00:05:45,801\n[SQUEAKY VOICE]\nYi-yi-yi!\n\n127\n00:05:45,801 --> 00:05:48,133\n[NORMAL VOICE]\nAre you all right,\nMr. Puppet Head?\n\n128\n00:05:48,133 --> 00:05:50,934\n[SQUEAKY VOICE]\nNo, I got a woogie on my noggin.\n\n129\n00:05:50,934 --> 00:05:53,901\nOh, don't worry,\nMr. Puppet Head.\n\n130\n00:05:53,901 --> 00:05:57,968\nI'll take care of you\nwith a great big huggy-poo!\n\n131\n00:05:57,968 --> 00:06:01,267\nI'm gonna make you all better,\nand love you and kiss you,\n\n132\n00:06:01,267 --> 00:06:05,300\nand be nursey-nurse for the sick\nlittle woogie noggin.\n\n133\n00:06:05,300 --> 00:06:06,934\n[ELMYRA KISSING PUPPET]\n\n134\n00:06:06,934 --> 00:06:08,534\nOh, the humanity.\n\n135\n00:06:08,534 --> 00:06:12,200\nMwah. There. All better.\n\n136\n00:06:12,200 --> 00:06:16,834\nMr. Puppet Head, what happened?\n\n137\n00:06:16,834 --> 00:06:18,634\nNobody's home.\n\n138\n00:06:18,634 --> 00:06:20,300\nThere's an understatement.\n\n139\n00:06:20,300 --> 00:06:21,667\nI know.\n\n140\n00:06:21,667 --> 00:06:23,267\nLet's engage\nin some parallel play\n\n141\n00:06:23,267 --> 00:06:26,667\nwith a little\nnon-competitive gaming. Yeah?\n\n142\n00:06:26,667 --> 00:06:27,901\nALL:\nSay what?\n\n143\n00:06:27,901 --> 00:06:31,200\nHe means, let's play\nhug the puppy heads!\n\n144\n00:06:31,200 --> 00:06:32,701\nI'm gonna hug you\nand squeeze you,\n\n145\n00:06:32,701 --> 00:06:34,167\nand take you home,\n\n146\n00:06:34,167 --> 00:06:36,968\nand dress you up\nlike little ponies.\n\n147\n00:06:36,968 --> 00:06:39,767\nAnd we'll play rodeo cowgirl!\n\n148\n00:06:40,701 --> 00:06:41,901\nI got another idea.\n\n149\n00:06:41,901 --> 00:06:43,868\nLet's play\nWhat Happened to the Warners?\n\n150\n00:06:43,868 --> 00:06:47,367\nBOTH:\nWhat happened to the...Warners?\n\n151\n00:06:47,367 --> 00:06:50,501\nDon't you worry,\nMr. Doctor Man Wrinkle Head.\n\n152\n00:06:50,501 --> 00:06:51,501\nI'll find 'em!\n\n153\n00:06:52,901 --> 00:06:56,167\nOh, Warners!\n\n154\n00:06:56,167 --> 00:06:58,200\n[***]\n\n155\n00:07:03,801 --> 00:07:05,067\n[ALL PANTING]\n\n156\n00:07:05,067 --> 00:07:07,200\nThat was a close one.\n\n157\n00:07:07,200 --> 00:07:08,801\nThat was a weird one.\n\n158\n00:07:08,801 --> 00:07:10,000\n[WHISTLE TOOTING]\n\n159\n00:07:10,000 --> 00:07:12,934\nAll aboard. Woo, woo!\n\n160\n00:07:12,934 --> 00:07:14,701\n[GIGGLES]\n\n161\n00:07:14,701 --> 00:07:17,501\nWe're gonna play\n Petticoat Junction.\n\n162\n00:07:17,501 --> 00:07:18,901\n[ALL SCREAM]\n\n163\n00:07:18,901 --> 00:07:21,901\n* Oh, I'm Uncle Joe\nAnd I'm moving kinda slow *\n\n164\n00:07:21,901 --> 00:07:23,701\n * Woo, woo! *\n\n165\n00:07:26,734 --> 00:07:29,801\nCome back! I got some taffy.\n\n166\n00:07:31,467 --> 00:07:34,434\nExcuse me, Mr. Guardman Face,\n\n167\n00:07:34,434 --> 00:07:37,534\nhave you seen\nthe little Warner heads?\n\n168\n00:07:37,534 --> 00:07:39,868\nUh, the Warner heads?\n\n169\n00:07:39,868 --> 00:07:43,534\nUm. Well, I...\nThe Warners?\n\n170\n00:07:43,534 --> 00:07:45,200\nThere you are.\n\n171\n00:07:45,200 --> 00:07:46,734\nSome hiding place.\n\n172\n00:07:46,734 --> 00:07:48,167\nIt was warm.\n\n173\n00:07:49,567 --> 00:07:51,934\nHey! Come back!\n\n174\n00:07:51,934 --> 00:07:54,601\n[***]\n\n175\n00:07:54,601 --> 00:07:57,868\nELMYRA:\nHere I come\nto love you to pieces.\n\n176\n00:08:05,234 --> 00:08:08,534\n[ROARS]\n\n177\n00:08:15,000 --> 00:08:17,601\nHave you seen\nthree cute fuzzy heads?\n\n178\n00:08:25,734 --> 00:08:29,167\nOoh! Look at the big dino head.\n\n179\n00:08:29,167 --> 00:08:30,934\nYou're cute.\n\n180\n00:08:30,934 --> 00:08:33,567\nI'm gonna bathe you,\nand powder you\n\n181\n00:08:33,567 --> 00:08:35,567\nand teach you how to go\non the paper.\n\n182\n00:08:36,133 --> 00:08:37,234\nOops.\n\n183\n00:08:37,234 --> 00:08:38,968\n[ALL GASP]\n\n184\n00:08:40,267 --> 00:08:43,868\n[ECHOING]\nThere you are.\n\n185\n00:08:43,868 --> 00:08:46,701\n[***]\n\n186\n00:08:46,701 --> 00:08:48,968\nWait. We've gotta\nfight fire with fire.\n\n187\n00:08:48,968 --> 00:08:50,434\n[WHISPERING INAUDIBLY]\n\n188\n00:08:52,868 --> 00:08:54,267\nFollow me.\n\n189\n00:08:54,267 --> 00:08:58,167\nOh, Warners. Wait for me.\n\n190\n00:09:02,000 --> 00:09:04,501\n Voilà,\nthe answer to our prayers.\n\n191\n00:09:08,200 --> 00:09:10,200\n[GIGGLING]\n\n192\n00:09:13,000 --> 00:09:16,634\nOh, Warner-adle-adle-ooo!\n\n193\n00:09:27,234 --> 00:09:28,601\n[BARKING SOFTLY]\n\n194\n00:09:32,400 --> 00:09:34,067\nPuppy toy.\n\n195\n00:09:34,067 --> 00:09:35,067\n[LAUGHS]\n\n196\n00:09:35,067 --> 00:09:36,501\n[GRUNTS]\n\n197\n00:09:46,567 --> 00:09:49,100\nRowr?\n\n198\n00:09:49,100 --> 00:09:51,767\nRelax, pal.\nIt's taken care of.\n\n199\n00:09:51,767 --> 00:09:54,868\nWhere are you,\nWarner-a-licious?\n\n200\n00:09:54,868 --> 00:09:58,434\nI'm gonna fold you\nand spindle you, and--\n\n201\n00:09:58,434 --> 00:09:59,434\n[GASPS]\n\n202\n00:09:59,434 --> 00:10:03,167\nLook at that cute little\ngirl head.\n\n203\n00:10:05,834 --> 00:10:08,300\nWait for me,\nlittle girly-girl.\n\n204\n00:10:08,300 --> 00:10:10,801\nLook out, girly head!\n\n205\n00:10:10,801 --> 00:10:11,834\n[CRASH]\n\n206\n00:10:12,801 --> 00:10:13,801\n[GURGLING]\n\n207\n00:10:15,501 --> 00:10:19,868\nHey, come back here,\nyou little missy-miss.\n\n208\n00:10:25,467 --> 00:10:26,467\nUnh!\n\n209\n00:10:26,467 --> 00:10:27,901\n[SAW BUZZES]\n\n210\n00:10:27,901 --> 00:10:29,100\nUnh!\n\n211\n00:10:29,100 --> 00:10:31,200\nAll clear!\n\n212\n00:10:33,267 --> 00:10:36,033\n[CLAPPING]\n\n213\n00:10:36,033 --> 00:10:38,200\nI love a happy ending.\n\n214\n00:10:38,200 --> 00:10:40,767\nSometimes I just love\nwhen it ends.\n\n215\n00:10:44,501 --> 00:10:47,234\n[***]\n\n216\n00:10:47,234 --> 00:10:49,901\nANNOUNCER:\n And now, Dot's Poetry Corner.\n\n217\n00:10:49,901 --> 00:10:51,701\n[CLEARS THROAT]\n\n218\n00:10:51,701 --> 00:10:54,000\n\"Old King Cole.\"\n\n219\n00:10:54,000 --> 00:10:56,200\n Old King Cole\n was a merry old soul\n\n220\n00:10:56,200 --> 00:10:57,834\n And a merry old soul was he\n\n221\n00:10:57,834 --> 00:11:00,534\n He called for his pipe\n And he called for his bowl\n\n222\n00:11:00,534 --> 00:11:01,868\n And he called Information\n\n223\n00:11:01,868 --> 00:11:03,267\n For numbers\n He could have easily\n\n224\n00:11:03,267 --> 00:11:04,934\n Looked up in the phone book\n\n225\n00:11:04,934 --> 00:11:06,400\nThank you.\n\n226\n00:11:06,400 --> 00:11:07,701\n[FINGERS SNAPPING]\n\n227\n00:11:07,701 --> 00:11:09,400\nANNOUNCER:\n This has been another visit\n\n228\n00:11:09,400 --> 00:11:10,767\n to Dot's Poetry Corner.\n\n229\n00:11:10,767 --> 00:11:12,601\n[***]\n\n230\n00:11:12,601 --> 00:11:15,901\n* The crankiest of creatures\nIn the whole wide world *\n\n231\n00:11:15,901 --> 00:11:19,667\n* Our next cartoon features\nSlappy the Squirrel *\n\n232\n00:11:19,667 --> 00:11:23,200\nEnough with the singing already.\n\n233\n00:11:23,200 --> 00:11:25,167\n* That's Slappy *\n\n234\n00:11:28,400 --> 00:11:30,400\n[***]\n\n235\n00:11:33,667 --> 00:11:35,667\n[***]\n\n236\n00:11:38,000 --> 00:11:39,234\n[GLASS BREAKING]\n\n237\n00:11:51,534 --> 00:11:53,601\nExcuse me.\n\n238\n00:11:53,601 --> 00:11:55,901\nAre you here\nfor plastic surgery, or golf?\n\n239\n00:11:55,901 --> 00:11:57,467\nThere's a wait on golf.\n\n240\n00:11:57,467 --> 00:11:59,667\nWow! Your skin's so tight\n\n241\n00:11:59,667 --> 00:12:01,400\nyou could bounce quarters\noff it.\n\n242\n00:12:01,400 --> 00:12:03,567\nI'm pretty.\nNow, what do you want?\n\n243\n00:12:03,567 --> 00:12:06,367\nI was wondering what room\nmy Aunt Slappy was in.\n\n244\n00:12:06,367 --> 00:12:07,367\n[MAN SCREAMING]\n\n245\n00:12:09,400 --> 00:12:10,968\nNever mind.\n\n246\n00:12:15,400 --> 00:12:17,901\nHi, Aunt Slappy.\nResting quietly?\n\n247\n00:12:17,901 --> 00:12:22,400\nEh, Skippy, they don't make\norderlies like they used to.\n\n248\n00:12:22,400 --> 00:12:24,567\nCome out from under there,\nsweetie.\n\n249\n00:12:24,567 --> 00:12:25,701\n[SCREAMS]\n\n250\n00:12:26,834 --> 00:12:28,534\nWhy are you doing this?\n\n251\n00:12:28,534 --> 00:12:31,267\nHey, I can't help it.\nI'm attracted to men in uniform.\n\n252\n00:12:31,267 --> 00:12:35,033\nNo. I mean, why are you having\nplastic surgery?\n\n253\n00:12:35,033 --> 00:12:37,000\nTo get ready\nfor my big cartoon comeback.\n\n254\n00:12:37,000 --> 00:12:38,267\nThe business needs me.\n\n255\n00:12:38,267 --> 00:12:40,234\nThey're in trouble.\nJust watch this.\n\n256\n00:12:42,434 --> 00:12:43,701\n Oh!\n\n257\n00:12:43,701 --> 00:12:48,701\n Ha-ha! I love chopping down\n virgin timber.\n\n258\n00:12:48,701 --> 00:12:49,801\n [SAW BUZZING]\n\n259\n00:12:49,801 --> 00:12:50,901\n [GASPS]\n\n260\n00:12:52,767 --> 00:12:55,133\n Gee-hee! Hey, Wolverine Lou.\n\n261\n00:12:55,133 --> 00:12:57,868\n Hurting trees is wrong.\n Gee-hee.\n\n262\n00:12:57,868 --> 00:13:02,234\n Gosh, Robin Robin.\n No one ever told me.\n\n263\n00:13:02,234 --> 00:13:05,934\n I will stop now,\n and go help someone in need.\n\n264\n00:13:11,968 --> 00:13:14,667\nNo gags, no bulldozers,\nno dynamite.\n\n265\n00:13:14,667 --> 00:13:16,100\nWhat a rotten cartoon.\n\n266\n00:13:16,100 --> 00:13:18,734\nWhat's that got to do\nwith plastic surgery?\n\n267\n00:13:18,734 --> 00:13:21,667\nNowadays, nobody hires you\nunless you're good-looking.\n\n268\n00:13:21,667 --> 00:13:23,467\nI gotta compete\nwith these young yutzes.\n\n269\n00:13:23,467 --> 00:13:26,567\nDoes that hammer the plot\nhome for ya?\n\n270\n00:13:26,567 --> 00:13:28,067\nI'm gonna have a total\nface-lift,\n\n271\n00:13:28,067 --> 00:13:30,801\na tummy tuck and my tail\nliposuctioned.\n\n272\n00:13:30,801 --> 00:13:33,434\nI'll be back on top again\nin no time.\n\n273\n00:13:33,434 --> 00:13:37,734\nBut you look fine now,\nAunt Slappy. See?\n\n274\n00:13:37,734 --> 00:13:39,234\nThanks for the boost.\n\n275\n00:13:41,501 --> 00:13:44,267\nThese bedpans are so cold\nmy tail has frostbite.\n\n276\n00:13:44,267 --> 00:13:45,767\nSorry, Ms. Squirrel.\n\n277\n00:13:45,767 --> 00:13:48,534\nDr. Roma has finished\nparring the back nine.\n\n278\n00:13:48,534 --> 00:13:49,934\nHe's ready for you now.\n\n279\n00:13:49,934 --> 00:13:51,267\nAbout time.\n\n280\n00:13:51,267 --> 00:13:53,267\nI'm gonna transform\ninto a butterfly.\n\n281\n00:13:53,267 --> 00:13:54,767\nOr Wilford Brimley.\n\n282\n00:13:54,767 --> 00:13:56,400\nWhichever comes out of a cocoon.\n\n283\n00:14:01,701 --> 00:14:03,334\nTake this to my locker,\n\n284\n00:14:03,334 --> 00:14:04,801\nthen call the clubhouse\n\n285\n00:14:04,801 --> 00:14:06,801\nand reserve me a teeoff time\nfor 1 p.m.\n\n286\n00:14:08,133 --> 00:14:10,067\nMake that 4 p.m.\n\n287\n00:14:10,067 --> 00:14:11,501\nHey, Arnold Palmer.\n\n288\n00:14:11,501 --> 00:14:13,701\nNice of you to squeeze in\ntime to operate.\n\n289\n00:14:13,701 --> 00:14:16,501\n[HUMMING]\n\n290\n00:14:29,000 --> 00:14:31,467\nWhen I'm done\nwith Slappy Squirrel,\n\n291\n00:14:31,467 --> 00:14:34,300\nher face will make\na hedgehog's rump look pretty.\n\n292\n00:14:36,667 --> 00:14:37,934\nAll right, Ms. Squirrel,\n\n293\n00:14:37,934 --> 00:14:39,701\njust relax\nand watch the monitor.\n\n294\n00:14:39,701 --> 00:14:42,200\nI'm going to show you scenes\nfrom Alan Alda movies.\n\n295\n00:14:42,200 --> 00:14:43,667\nYou'll be out in no time.\n\n296\n00:14:43,667 --> 00:14:45,801\nCouldn't you just hit me\non the head with a hammer?\n\n297\n00:14:45,801 --> 00:14:46,801\n[LAUGHS]\n\n298\n00:14:46,801 --> 00:14:47,834\nNow, now.\n\n299\n00:14:47,834 --> 00:14:50,167\nYou just watch\nMr. Alda while I go wash up.\n\n300\n00:14:52,367 --> 00:14:54,534\n I mean, what do we really know\n about people?\n\n301\n00:14:54,534 --> 00:14:56,367\n About men? Women?\n\n302\n00:14:56,367 --> 00:14:57,367\n I'm puzzled.\n\n303\n00:14:57,367 --> 00:14:59,133\n Being in a relationship\n\n304\n00:14:59,133 --> 00:15:00,968\n is like walking\n the tightrope of life.\n\n305\n00:15:01,467 --> 00:15:02,467\nBleah!\n\n306\n00:15:02,467 --> 00:15:04,234\n[SNORING]\n\n307\n00:15:08,801 --> 00:15:09,801\nFinally.\n\n308\n00:15:09,801 --> 00:15:11,934\nThe chance to mangle my old foe,\n\n309\n00:15:11,934 --> 00:15:13,801\nSlappy Squirrel,\nonce and for all.\n\n310\n00:15:14,634 --> 00:15:15,634\n[SNICKERS]\n\n311\n00:15:15,634 --> 00:15:18,601\nI mustn't forget to wash up.\n\n312\n00:15:18,601 --> 00:15:20,367\nWith Acme Sudsing Germs.\n\n313\n00:15:25,734 --> 00:15:28,067\n[LAUGHING]\n\n314\n00:15:28,067 --> 00:15:31,567\nThe doctor will see you now,\nSlappy Squirrel.\n\n315\n00:15:38,767 --> 00:15:41,968\nFirst, I'll mush your face in\nlike this.\n\n316\n00:15:41,968 --> 00:15:45,467\nThen I'll puff up your cheeks\nand scrunch your nose.\n\n317\n00:15:45,467 --> 00:15:48,934\nThen I'll stretch your chin\nlike Jay Leno.\n\n318\n00:15:48,934 --> 00:15:52,601\nYou'll never make\nanother cartoon again!\n\n319\n00:15:52,601 --> 00:15:54,734\n[LAUGHS]\n\n320\n00:15:54,734 --> 00:15:56,567\nIs this sad or what?\n\n321\n00:15:56,567 --> 00:15:58,534\nNow, let us begin.\n\n322\n00:16:06,767 --> 00:16:08,434\nAhh! Oof.\n\n323\n00:16:15,567 --> 00:16:16,567\n[GROWLING]\n\n324\n00:16:28,334 --> 00:16:30,901\nJerry Lewis, eat your heart out.\n\n325\n00:16:36,334 --> 00:16:37,334\nAh!\n\n326\n00:16:43,133 --> 00:16:45,434\nFore!\n\n327\n00:16:47,167 --> 00:16:50,834\nThat's it.\nNo more Mr. Nice Wolf.\n\n328\n00:16:52,400 --> 00:16:53,601\n[LAUGHS]\n\n329\n00:16:53,601 --> 00:16:54,968\nPerfect.\n\n330\n00:16:57,634 --> 00:16:58,767\n[SNORTS]\n\n331\n00:16:58,767 --> 00:17:01,868\nGive me those.\n\n332\n00:17:01,868 --> 00:17:03,067\nWhat you can get away with\n\n333\n00:17:03,067 --> 00:17:04,868\nin cartoons these days\nis shocking.\n\n334\n00:17:07,334 --> 00:17:09,667\nDOCTOR:\nFore!\n\n335\n00:17:11,033 --> 00:17:13,067\nThere's my ball.\n\n336\n00:17:15,834 --> 00:17:18,701\nI'll play it from here.\nI don't wanna lose a stroke.\n\n337\n00:17:18,701 --> 00:17:20,467\n[WALTER YELLING]\n\n338\n00:17:20,467 --> 00:17:22,801\nWhat? Who? Where?\n\n339\n00:17:22,801 --> 00:17:24,067\nWhat happened?\n\n340\n00:17:24,067 --> 00:17:25,300\nAs if I cared.\n\n341\n00:17:25,300 --> 00:17:27,367\nGood shot.\n\n342\n00:17:30,467 --> 00:17:32,801\nWhy, Walter,\nwhat are you doing here?\n\n343\n00:17:34,601 --> 00:17:36,868\nOh! Ow!\n\n344\n00:17:36,868 --> 00:17:39,133\nOoh. Looks like\nyou could use\n\n345\n00:17:39,133 --> 00:17:41,067\na little plastic surgery\nof your own.\n\n346\n00:17:43,968 --> 00:17:45,734\nYour next patient, boys.\n\n347\n00:17:48,033 --> 00:17:50,701\nHere's a picture to work from.\nIt came with the wallet.\n\n348\n00:17:52,934 --> 00:17:56,200\nSo you're skipping your\nplastic surgery, Aunt Slappy?\n\n349\n00:17:56,200 --> 00:17:59,767\nEh, I'll keep my wrinkles.\nI earned every one of 'em.\n\n350\n00:17:59,767 --> 00:18:01,434\nBut what about your comeback?\n\n351\n00:18:01,434 --> 00:18:02,467\nForget it.\n\n352\n00:18:02,467 --> 00:18:03,934\nIf I have to change\nmy appearance,\n\n353\n00:18:03,934 --> 00:18:05,334\nit's not worth doing.\n\n354\n00:18:05,334 --> 00:18:07,901\nSkippy, I've learned\nthat looks aren't everything.\n\n355\n00:18:07,901 --> 00:18:11,000\nIt's the beauty in your heart\nthat's really important.\n\n356\n00:18:11,000 --> 00:18:14,133\nGee, Aunt Slappy, you sound\nlike an after-school special.\n\n357\n00:18:14,133 --> 00:18:15,801\nYou're right.\nI take it all back.\n\n358\n00:18:15,801 --> 00:18:18,234\nWALTER:\nMy face! I'm ruined!\n\n359\n00:18:18,234 --> 00:18:21,067\nWhat will the other\nvillains say?\n\n360\n00:18:22,234 --> 00:18:24,400\nNow, that's edutainment.\n\n361\n00:18:28,033 --> 00:18:31,300\n[***]\n\n362\n00:18:31,300 --> 00:18:33,968\nANNOUNCER:\n And now, Dot's Poetry Corner.\n\n363\n00:18:33,968 --> 00:18:35,601\n[CLEARS THROAT]\n\n364\n00:18:35,601 --> 00:18:37,834\n\"Ode to a Veggie.\"\n\n365\n00:18:37,834 --> 00:18:39,834\n Beans, beans, the musical fruit\n\n366\n00:18:39,834 --> 00:18:41,000\n The more you eat\n\n367\n00:18:41,000 --> 00:18:42,400\n The more they kick you\n Off the air\n\n368\n00:18:42,400 --> 00:18:43,801\n If you finish this poem\n\n369\n00:18:43,801 --> 00:18:45,567\nThank you.\n\n370\n00:18:45,567 --> 00:18:46,734\n[FINGERS SNAPPING]\n\n371\n00:18:46,734 --> 00:18:48,434\nANNOUNCER:\n This has been another visit\n\n372\n00:18:48,434 --> 00:18:49,701\n to Dot's Poetry Corner.\n\n373\n00:18:50,434 --> 00:18:52,434\n[***]\n\n374\n00:18:58,567 --> 00:18:59,734\nOne time, okay, see--\n\n375\n00:18:59,734 --> 00:19:01,267\nOne time, Randy Beaman's family\n\n376\n00:19:01,267 --> 00:19:02,801\nhad this party\nwith food and stuff,\n\n377\n00:19:02,801 --> 00:19:04,834\nand they had, like,\nthis bean dip for the chips,\n\n378\n00:19:04,834 --> 00:19:06,901\nand everybody ate it\nand said it was really good,\n\n379\n00:19:06,901 --> 00:19:08,100\nonly it wasn't bean dip.\n\n380\n00:19:08,100 --> 00:19:11,067\nIt was a mistake.\nIt was really dog food.\n\n381\n00:19:12,901 --> 00:19:13,901\n'Kay, bye.\n\n382\n00:19:13,901 --> 00:19:15,901\n[***]\n\n383\n00:19:19,300 --> 00:19:21,300\n[***]\n\n384\n00:19:24,200 --> 00:19:26,634\nWhoa, Wakko, Dot, hold up.\n\n385\n00:19:26,634 --> 00:19:27,634\nWhy?\n\n386\n00:19:27,634 --> 00:19:28,968\nIt's that time again.\n\n387\n00:19:28,968 --> 00:19:31,133\nOh, no,\nnot the Wheel of Morality.\n\n388\n00:19:31,133 --> 00:19:34,801\nAfraid so. It's time to learn\nthe moral of today's story.\n\n389\n00:19:34,801 --> 00:19:38,067\nBOTH:\nNo! No!\n\n390\n00:19:38,067 --> 00:19:39,434\nHey, come on.\n\n391\n00:19:39,434 --> 00:19:42,334\nThe Wheel of Morality\nadds boring educational value\n\n392\n00:19:42,334 --> 00:19:43,567\nto what would otherwise be\n\n393\n00:19:43,567 --> 00:19:45,834\nan almost entirely\nentertaining program.\n\n394\n00:19:45,834 --> 00:19:48,133\nBut the morals make no sense.\n\n395\n00:19:48,133 --> 00:19:50,534\nIt's totally bogus.\n\n396\n00:19:50,534 --> 00:19:54,934\nWho came up with this stupid\nWheel of Morality idea anyway?\n\n397\n00:19:54,934 --> 00:19:57,167\nThe execs\nat the Fox Kids' Network.\n\n398\n00:19:57,167 --> 00:20:01,868\nOh! Heh, heh. They did?\nWhat a great idea.\n\n399\n00:20:01,868 --> 00:20:05,133\nYeah.\nI love the Wheel of Morality.\n\n400\n00:20:05,868 --> 00:20:07,100\nMwah.\n\n401\n00:20:08,100 --> 00:20:09,734\nSo...\n\n402\n00:20:10,934 --> 00:20:12,834\nWheel of Morality,\nturn, turn, turn.\n\n403\n00:20:12,834 --> 00:20:14,868\nTell us the lesson\nthat we should learn.\n\n404\n00:20:14,868 --> 00:20:16,434\nMoral number six.\n\n405\n00:20:16,434 --> 00:20:19,200\nAnd the moral\nof today's story is:\n\n406\n00:20:19,200 --> 00:20:21,033\n\"Lather, rinse, repeat.\"\n\n407\n00:20:21,033 --> 00:20:22,534\nThis is a moral?\n\n408\n00:20:22,534 --> 00:20:24,868\nHey, it's the best we could do\non such short notice.\n\n409\n00:20:24,868 --> 00:20:26,067\n[WHISTLE BLOWING]\n\n410\n00:20:26,067 --> 00:20:27,067\nALL:\nYipe!\n\n411\n00:20:27,067 --> 00:20:29,067\n[***]\n\n412\n00:20:32,934 --> 00:20:34,934\n[***]\n\n413\n00:20:58,901 --> 00:21:00,501\nSpew!\n",
+         "selected": true
+        }
+       ],
+       "_osHash": "7e0f45775213a8be"
+      }
+     ],
+     "hasVoiceActivity": false,
+     "_chapters": [
+      {
+       "id": 22703200001,
+       "index": 1,
+       "startTimeOffset": 144384,
+       "endTimeOffset": 220128,
+       "tag": "Chapter  1"
+      }
+     ],
+     "_hash": "c1d657f0019a5c6dead7f2db927380ac95ddb97f",
+     "_probe": "b6e20ab651e4b29532e0a016d668943a"
+    }
+   ],
+   "_identity": "tmdb:82",
+   "_release": "Animaniacs",
+   "_hash": "c1d657f0019a5c6dead7f2db927380ac95ddb97f",
+   "_source": "rd",
+   "_sid": "shows/Animaniacs/Animaniacs - 1x66 - You Risk Your Life - SD DVD.mkv",
+   "_path": "shows/Animaniacs/Animaniacs - 1x66 - You Risk Your Life - SD DVD.mkv",
+   "_ids": {
+    "imdb": "tt0105941",
+    "tmdb": "82",
+    "tvdb": "72879"
+   },
+   "_group": "shows/Animaniacs",
+   "_folder": "Season 01",
+   "_placed": {
+    "kind": "episode",
+    "season": 1,
+    "episode": 64,
+    "tmdb_episode": 1906360,
+    "tvdb_episode": 101996
+   },
+   "year": 1993,
+   "originallyAvailableAt": "1993-10-25",
+   "contentRating": "TV-Y7",
+   "_poster_url": "https://artworks.thetvdb.com/banners/episodes/72879/101996.jpg",
+   "_described": 4,
+   "index": 66,
+   "parentIndex": 1,
+   "grandparentTitle": "Animaniacs",
+   "Role": [
+    {
+     "tag": "Rob Paulsen",
+     "tagKey": "5d77683454f42c001f8c427d",
+     "role": "Yakko / Pinky (voice)",
+     "thumb": "https://metadata-static.plex.tv/5/people/502b7e54253f7679ab3d74e6f2815da8.jpg",
+     "id": 828092,
+     "filter": "actor=828092"
+    },
+    {
+     "tag": "Jess Harnell",
+     "tagKey": "5d77682985719b001f3a1318",
+     "role": "Wakko (voice)",
+     "thumb": "https://metadata-static.plex.tv/4/people/4f0c5e626a22a7ae2eeddf933dc9a782.jpg",
+     "id": 763495,
+     "filter": "actor=763495"
+    },
+    {
+     "tag": "Tress MacNeille",
+     "tagKey": "5d7768267e9a3c0020c6ab13",
+     "role": "Dot (voice)",
+     "thumb": "https://metadata-static.plex.tv/3/people/35789c0b249ce651330a7ccc5d5e6ec0.jpg",
+     "id": 797216,
+     "filter": "actor=797216"
+    },
+    {
+     "tag": "Maurice LaMarche",
+     "tagKey": "5d776827880197001ec90a8a",
+     "role": "The Brain / Squit (voice)",
+     "thumb": "https://metadata-static.plex.tv/7/people/7ef61d0ba49c2a22ab6040875d58c367.jpg",
+     "id": 95071,
+     "filter": "actor=95071"
+    },
+    {
+     "tag": "Sherri Stoner",
+     "tagKey": "5d77685961141d001fb19276",
+     "role": "Slappy Squirrel (voice)",
+     "thumb": "https://metadata-static.plex.tv/c/people/c4a31f75d9e0140d6f96c7402a32a52e.jpg",
+     "id": 459551,
+     "filter": "actor=459551"
+    },
+    {
+     "tag": "Chick Vennera",
+     "tagKey": "5d77682b6f4521001ea9a256",
+     "role": "Pesto (voice)",
+     "thumb": "https://metadata-static.plex.tv/people/5d77682b6f4521001ea9a256.jpg",
+     "id": 362950,
+     "filter": "actor=362950"
+    },
+    {
+     "tag": "John Mariano",
+     "tagKey": "5d7768323c3c2a001fbcd59b",
+     "role": "Bobby (voice)",
+     "thumb": "https://metadata-static.plex.tv/people/5d7768323c3c2a001fbcd59b.jpg",
+     "id": 295328,
+     "filter": "actor=295328"
+    },
+    {
+     "tag": "Nathan Ruegger",
+     "tagKey": "5ec40af89864f4004326753e",
+     "role": "Skippy Squirrel (voice)",
+     "thumb": "https://metadata-static.plex.tv/4/people/47945395783e14a98a07efa7663851ba.jpg",
+     "id": 633803,
+     "filter": "actor=633803"
+    },
+    {
+     "tag": "Frank Welker",
+     "tagKey": "5d7768255af944001f1f63df",
+     "role": "Runt / Buttons (voice)",
+     "thumb": "https://metadata-static.plex.tv/a/people/ab695f1e23f3dbe35bbcdf543c870409.jpg",
+     "id": 806141,
+     "filter": "actor=806141"
+    },
+    {
+     "tag": "Nancy Cartwright",
+     "tagKey": "5d7768267e9a3c0020c6ab0e",
+     "role": "Mindy (voice)",
+     "thumb": "https://metadata-static.plex.tv/1/people/1f223f9890bb9504eb619c2ef7327ee0.jpg",
+     "id": 739069,
+     "filter": "actor=739069"
+    },
+    {
+     "tag": "Bernadette Peters",
+     "tagKey": "5d7768313c3c2a001fbcd14d",
+     "role": "Rita (voice)",
+     "thumb": "https://metadata-static.plex.tv/f/people/fab021674744f77295711e454a089818.jpg",
+     "id": 529086,
+     "filter": "actor=529086"
+    }
+   ],
+   "Writer": [
+    {
+     "tag": "Paul Rugg",
+     "tagKey": "614103805d44fddf0d75d3f8",
+     "role": "Writer",
+     "thumb": "https://metadata-static.plex.tv/d/people/d83f02bf8e2849b675293b7f991658d9.jpg",
+     "id": 833874,
+     "filter": "writer=833874"
+    }
+   ],
+   "Guid": [
+    {
+     "id": "tmdb://1906360"
+    },
+    {
+     "id": "tvdb://101996"
+    }
+   ],
+   "_identify": {
+    "source": "placed",
+    "imdb": "tt0105941",
+    "tmdb": 82,
+    "plex": "plex://show/5d9c07fe2df347001e3a7d17"
+   },
+   "librarySectionID": 2,
+   "librarySectionTitle": "TV Shows",
+   "librarySectionKey": "/library/sections/2",
+   "parentRatingKey": "118318",
+   "parentKey": "/library/metadata/118318",
+   "parentTitle": "Season 1",
+   "parentThumb": "/library/metadata/118318/thumb/1792733959",
+   "grandparentRatingKey": "104981",
+   "grandparentKey": "/library/metadata/104981",
+   "grandparentThumb": "/library/metadata/104981/thumb/1791897222",
+   "grandparentArt": "/library/metadata/104981/art/1791897222",
+   "grandparentGuid": "plex://show/5d9c07fe2df347001e3a7d17",
+   "parentGuid": "plex://season/65dd8dbef97685e8c5506592",
+   "_own_content_rating": true,
+   "_art_url": "https://image.tmdb.org/t/p/original/8TThBwlIZnzCFkj21rv5Nv2lTNG.jpg",
+   "UltraBlurColors": {
+    "topLeft": "1a1a1e",
+    "topRight": "24242a",
+    "bottomRight": "15151a",
+    "bottomLeft": "1f1f26"
+   },
+   "grandparentSlug": "animaniacs",
+   "_scanned": true,
+   "_thumbFor": "https://artworks.thetvdb.com/banners/episodes/72879/101996.jpg",
+   "_artFor": "https://image.tmdb.org/t/p/original/8TThBwlIZnzCFkj21rv5Nv2lTNG.jpg"
+  },
+  "227150": {
+   "ratingKey": "227150",
+   "key": "/library/metadata/227150",
+   "guid": "plex://episode/65dd8de4f97685e8c5508308",
+   "type": "episode",
+   "title": "You Risk Your Life",
+   "summary": "Greek playwright Aristotle tries to win cash and prizes on \"You Risk Your Life,\" a game show hosted by Yakko.",
+   "duration": 258336,
+   "addedAt": 1797213720,
+   "updatedAt": 1797213720,
+   "thumb": "/library/metadata/227150/thumb/1797213722",
+   "art": "/library/metadata/104981/art/1797213720",
+   "Media": [
+    {
+     "id": 22715000,
+     "duration": 258336,
+     "bitrate": 4890,
+     "width": 1416,
+     "height": 1080,
+     "aspectRatio": 1.33,
+     "audioChannels": 6,
+     "audioCodec": "ac3",
+     "videoCodec": "hevc",
+     "videoResolution": "1080",
+     "container": "mkv",
+     "videoFrameRate": "NTSC",
+     "videoProfile": "main 10",
+     "audioProfile": null,
+     "Part": [
+      {
+       "id": 2271500,
+       "key": "/library/parts/2271500/1797213720/file.mkv",
+       "duration": 258336,
+       "file": "/mnt/zurg/shows/Animaniacs.S01.Repack.1080p.UPSCALED.DD.5.1.x265-EDGE2020/Animaniacs.S01E66.You.Risk.Your.Life.Repack.1080p.UPSCALED.DD.5.1.x265-EDGE2020.mkv",
+       "size": 157917589,
+       "container": "mkv",
+       "videoProfile": "main 10",
+       "audioProfile": null,
+       "Stream": [
+        {
+         "id": 227150001,
+         "streamType": 1,
+         "codec": "hevc",
+         "index": 0,
+         "streamIdentifier": null,
+         "width": 1416,
+         "height": 1080,
+         "profile": "main 10",
+         "level": 120,
+         "refFrames": null,
+         "bitDepth": 10,
+         "chromaSubsampling": "4:2:0",
+         "chromaLocation": null,
+         "codedHeight": null,
+         "codedWidth": null,
+         "codecID": null,
+         "colorPrimaries": null,
+         "colorTrc": null,
+         "colorSpace": null,
+         "colorRange": "tv",
+         "frameRate": 29.97,
+         "scanType": null,
+         "default": true,
+         "displayTitle": "1080p",
+         "extendedDisplayTitle": "1080p (HEVC Main 10)"
+        },
+        {
+         "id": 227150002,
+         "streamType": 2,
+         "codec": "ac3",
+         "index": 1,
+         "streamIdentifier": null,
+         "channels": 6,
+         "audioChannelLayout": "5.1(side)",
+         "samplingRate": 48000,
+         "bitDepth": null,
+         "selected": true,
+         "default": true,
+         "language": "English",
+         "languageCode": "eng",
+         "languageTag": "en",
+         "bitrate": 448,
+         "displayTitle": "English (AC3 5.1)",
+         "extendedDisplayTitle": "English (AC3 5.1)"
+        },
+        {
+         "id": 227150003,
+         "streamType": 3,
+         "canAutoSync": false,
+         "codec": "srt",
+         "index": 2,
+         "streamIdentifier": null,
+         "default": true,
+         "language": "English",
+         "languageCode": "eng",
+         "languageTag": "en",
+         "title": "",
+         "displayTitle": "English",
+         "extendedDisplayTitle": " (English SRT)",
+         "selected": true
+        }
+       ]
+      }
+     ],
+     "hasVoiceActivity": false,
+     "_chapters": [
+      {
+       "id": 22715000001,
+       "index": 1,
+       "startTimeOffset": 67,
+       "endTimeOffset": 96496,
+       "tag": "Chapter 01"
+      },
+      {
+       "id": 22715000002,
+       "index": 2,
+       "startTimeOffset": 96496,
+       "endTimeOffset": 258304,
+       "tag": "Chapter 02"
+      }
+     ],
+     "_hash": "1d4a9a46efb0b606cb070eef3eedf3d3abf2252c",
+     "_probe": "1f713c694dcd83c642aeb7ef46fccad1"
+    }
+   ],
+   "_identity": "tmdb:82",
+   "_release": "Animaniacs.S01.Repack.1080p.UPSCALED.DD.5.1.x265-EDGE2020",
+   "_hash": "1d4a9a46efb0b606cb070eef3eedf3d3abf2252c",
+   "_source": "rd",
+   "_sid": "shows/Animaniacs.S01.Repack.1080p.UPSCALED.DD.5.1.x265-EDGE2020/Animaniacs.S01E66.You.Risk.Your.Life.Repack.1080p.UPSCALED.DD.5.1.x265-EDGE2020.mkv",
+   "_path": "shows/Animaniacs.S01.Repack.1080p.UPSCALED.DD.5.1.x265-EDGE2020/Animaniacs.S01E66.You.Risk.Your.Life.Repack.1080p.UPSCALED.DD.5.1.x265-EDGE2020.mkv",
+   "_ids": {
+    "imdb": "tt0105941",
+    "tmdb": "82",
+    "tvdb": "72879"
+   },
+   "_group": "shows/Animaniacs.S01.Repack.1080p.UPSCALED.DD.5.1.x265-EDGE2020",
+   "_folder": "",
+   "_placed": {
+    "kind": "episode",
+    "season": 1,
+    "episode": 64,
+    "tmdb_episode": 1906360,
+    "tvdb_episode": 101996
+   },
+   "year": 1993,
+   "originallyAvailableAt": "1993-10-25",
+   "contentRating": "TV-Y7",
+   "_poster_url": "https://artworks.thetvdb.com/banners/episodes/72879/101996.jpg",
+   "_described": 4,
+   "index": 66,
+   "parentIndex": 1,
+   "grandparentTitle": "Animaniacs",
+   "Role": [
+    {
+     "tag": "Rob Paulsen",
+     "tagKey": "5d77683454f42c001f8c427d",
+     "role": "Yakko / Pinky (voice)",
+     "thumb": "https://metadata-static.plex.tv/5/people/502b7e54253f7679ab3d74e6f2815da8.jpg",
+     "id": 828092,
+     "filter": "actor=828092"
+    },
+    {
+     "tag": "Jess Harnell",
+     "tagKey": "5d77682985719b001f3a1318",
+     "role": "Wakko (voice)",
+     "thumb": "https://metadata-static.plex.tv/4/people/4f0c5e626a22a7ae2eeddf933dc9a782.jpg",
+     "id": 763495,
+     "filter": "actor=763495"
+    },
+    {
+     "tag": "Tress MacNeille",
+     "tagKey": "5d7768267e9a3c0020c6ab13",
+     "role": "Dot (voice)",
+     "thumb": "https://metadata-static.plex.tv/3/people/35789c0b249ce651330a7ccc5d5e6ec0.jpg",
+     "id": 797216,
+     "filter": "actor=797216"
+    },
+    {
+     "tag": "Maurice LaMarche",
+     "tagKey": "5d776827880197001ec90a8a",
+     "role": "The Brain / Squit (voice)",
+     "thumb": "https://metadata-static.plex.tv/7/people/7ef61d0ba49c2a22ab6040875d58c367.jpg",
+     "id": 95071,
+     "filter": "actor=95071"
+    },
+    {
+     "tag": "Sherri Stoner",
+     "tagKey": "5d77685961141d001fb19276",
+     "role": "Slappy Squirrel (voice)",
+     "thumb": "https://metadata-static.plex.tv/c/people/c4a31f75d9e0140d6f96c7402a32a52e.jpg",
+     "id": 459551,
+     "filter": "actor=459551"
+    },
+    {
+     "tag": "Chick Vennera",
+     "tagKey": "5d77682b6f4521001ea9a256",
+     "role": "Pesto (voice)",
+     "thumb": "https://metadata-static.plex.tv/people/5d77682b6f4521001ea9a256.jpg",
+     "id": 362950,
+     "filter": "actor=362950"
+    },
+    {
+     "tag": "John Mariano",
+     "tagKey": "5d7768323c3c2a001fbcd59b",
+     "role": "Bobby (voice)",
+     "thumb": "https://metadata-static.plex.tv/people/5d7768323c3c2a001fbcd59b.jpg",
+     "id": 295328,
+     "filter": "actor=295328"
+    },
+    {
+     "tag": "Nathan Ruegger",
+     "tagKey": "5ec40af89864f4004326753e",
+     "role": "Skippy Squirrel (voice)",
+     "thumb": "https://metadata-static.plex.tv/4/people/47945395783e14a98a07efa7663851ba.jpg",
+     "id": 633803,
+     "filter": "actor=633803"
+    },
+    {
+     "tag": "Frank Welker",
+     "tagKey": "5d7768255af944001f1f63df",
+     "role": "Runt / Buttons (voice)",
+     "thumb": "https://metadata-static.plex.tv/a/people/ab695f1e23f3dbe35bbcdf543c870409.jpg",
+     "id": 806141,
+     "filter": "actor=806141"
+    },
+    {
+     "tag": "Nancy Cartwright",
+     "tagKey": "5d7768267e9a3c0020c6ab0e",
+     "role": "Mindy (voice)",
+     "thumb": "https://metadata-static.plex.tv/1/people/1f223f9890bb9504eb619c2ef7327ee0.jpg",
+     "id": 739069,
+     "filter": "actor=739069"
+    },
+    {
+     "tag": "Bernadette Peters",
+     "tagKey": "5d7768313c3c2a001fbcd14d",
+     "role": "Rita (voice)",
+     "thumb": "https://metadata-static.plex.tv/f/people/fab021674744f77295711e454a089818.jpg",
+     "id": 529086,
+     "filter": "actor=529086"
+    }
+   ],
+   "Writer": [
+    {
+     "tag": "Paul Rugg",
+     "tagKey": "614103805d44fddf0d75d3f8",
+     "role": "Writer",
+     "thumb": "https://metadata-static.plex.tv/d/people/d83f02bf8e2849b675293b7f991658d9.jpg",
+     "id": 833874,
+     "filter": "writer=833874"
+    }
+   ],
+   "Guid": [
+    {
+     "id": "tmdb://1906360"
+    },
+    {
+     "id": "tvdb://101996"
+    }
+   ],
+   "_identify": {
+    "source": "placed",
+    "imdb": "tt0105941",
+    "tmdb": 82,
+    "plex": "plex://show/5d9c07fe2df347001e3a7d17"
+   },
+   "librarySectionID": 2,
+   "librarySectionTitle": "TV Shows",
+   "librarySectionKey": "/library/sections/2",
+   "parentRatingKey": "118318",
+   "parentKey": "/library/metadata/118318",
+   "parentTitle": "Season 1",
+   "parentThumb": "/library/metadata/118318/thumb/1792733959",
+   "grandparentRatingKey": "104981",
+   "grandparentKey": "/library/metadata/104981",
+   "grandparentThumb": "/library/metadata/104981/thumb/1791897222",
+   "grandparentArt": "/library/metadata/104981/art/1791897222",
+   "grandparentGuid": "plex://show/5d9c07fe2df347001e3a7d17",
+   "parentGuid": "plex://season/65dd8dbef97685e8c5506592",
+   "_own_content_rating": true,
+   "_art_url": "https://image.tmdb.org/t/p/original/8TThBwlIZnzCFkj21rv5Nv2lTNG.jpg",
+   "UltraBlurColors": {
+    "topLeft": "1a1a1e",
+    "topRight": "24242a",
+    "bottomRight": "15151a",
+    "bottomLeft": "1f1f26"
+   },
+   "grandparentSlug": "animaniacs",
+   "_scanned": true,
+   "_thumbFor": "https://artworks.thetvdb.com/banners/episodes/72879/101996.jpg",
+   "_artFor": "https://image.tmdb.org/t/p/original/8TThBwlIZnzCFkj21rv5Nv2lTNG.jpg"
+  },
+  "118287": {
+   "ratingKey": "118287",
+   "key": "/library/metadata/118287",
+   "guid": "local://118287",
+   "type": "episode",
+   "title": "Episode 66",
+   "summary": "The two Warner Brothers Yakko and Wakko and their Warner sister Dot had been (supposedly) created in the 1930's, but their cartoons were too screwy for the general public to handle. The three Warners were locked up in the studio water tower until they escaped in the 90's. There, they run wild, causing chaos everywhere!",
+   "addedAt": 1791674553,
+   "updatedAt": 1797557064,
+   "thumb": "/library/metadata/118287/thumb/1797557065",
+   "art": "/library/metadata/104981/art/1797557064",
+   "Media": [
+    {
+     "id": 22696800,
+     "duration": 564800,
+     "bitrate": 3444,
+     "width": 1424,
+     "height": 960,
+     "aspectRatio": 1.33,
+     "audioChannels": 6,
+     "audioCodec": "ac3",
+     "videoCodec": "hevc",
+     "videoResolution": "720",
+     "container": "mkv",
+     "videoFrameRate": "30p",
+     "videoProfile": "main 10",
+     "audioProfile": null,
+     "Part": [
+      {
+       "id": 2269680,
+       "key": "/library/parts/2269680/1797213710/file.mkv",
+       "duration": 564800,
+       "file": "/mnt/zurg/shows/Animaniacs.S01.1080p.UPSCALED.DD.5.1.x265-EDGE2020/Animaniacs.S01E65.Jockey.for.Position.1080p.UPSCALED.DD.5.1.H.265.-EDGE2020.mkv",
+       "size": 243158670,
+       "container": "mkv",
+       "videoProfile": "main 10",
+       "audioProfile": null,
+       "Stream": [
+        {
+         "id": 226968001,
+         "streamType": 1,
+         "codec": "hevc",
+         "index": 0,
+         "streamIdentifier": null,
+         "width": 1424,
+         "height": 960,
+         "profile": "main 10",
+         "level": 120,
+         "refFrames": null,
+         "bitDepth": 10,
+         "chromaSubsampling": "4:2:0",
+         "chromaLocation": null,
+         "codedHeight": null,
+         "codedWidth": null,
+         "codecID": null,
+         "colorPrimaries": null,
+         "colorTrc": null,
+         "colorSpace": null,
+         "colorRange": "tv",
+         "frameRate": 30.0,
+         "scanType": null,
+         "default": true,
+         "displayTitle": "720p",
+         "extendedDisplayTitle": "720p (HEVC Main 10)"
+        },
+        {
+         "id": 226968002,
+         "streamType": 2,
+         "codec": "ac3",
+         "index": 1,
+         "streamIdentifier": null,
+         "channels": 6,
+         "audioChannelLayout": "5.1(side)",
+         "samplingRate": 48000,
+         "bitDepth": null,
+         "selected": true,
+         "default": true,
+         "language": "English",
+         "languageCode": "eng",
+         "languageTag": "en",
+         "bitrate": 448,
+         "displayTitle": "English (AC3 5.1)",
+         "extendedDisplayTitle": "English (AC3 5.1)"
+        },
+        {
+         "id": 226968003,
+         "streamType": 3,
+         "canAutoSync": false,
+         "codec": "srt",
+         "index": 2,
+         "streamIdentifier": null,
+         "default": true,
+         "language": "English",
+         "languageCode": "eng",
+         "languageTag": "en",
+         "title": "",
+         "displayTitle": "English",
+         "extendedDisplayTitle": " (English SRT)",
+         "selected": true
+        }
+       ]
+      }
+     ],
+     "hasVoiceActivity": false,
+     "_chapters": [
+      {
+       "id": 22696800001,
+       "index": 1,
+       "startTimeOffset": 0,
+       "endTimeOffset": 489022,
+       "tag": "Chapter 1"
+      },
+      {
+       "id": 22696800002,
+       "index": 2,
+       "startTimeOffset": 489022,
+       "endTimeOffset": 564800,
+       "tag": "Chapter 2"
+      }
+     ],
+     "_hash": "70f7cbf409b6607540b7904dba8ef69edc8cc264",
+     "_probe": "864742179ef11712650776bdeb9d331b",
+     "_source": "rd",
+     "_sid": "shows/Animaniacs.S01.1080p.UPSCALED.DD.5.1.x265-EDGE2020/Animaniacs.S01E65.Jockey.for.Position.1080p.UPSCALED.DD.5.1.H.265.-EDGE2020.mkv",
+     "_path": "shows/Animaniacs.S01.1080p.UPSCALED.DD.5.1.x265-EDGE2020/Animaniacs.S01E65.Jockey.for.Position.1080p.UPSCALED.DD.5.1.H.265.-EDGE2020.mkv",
+     "_folder": "",
+     "_release": "Animaniacs.S01.1080p.UPSCALED.DD.5.1.x265-EDGE2020",
+     "_group": "shows/Animaniacs.S01.1080p.UPSCALED.DD.5.1.x265-EDGE2020",
+     "_ids": {
+      "imdb": "tt0105941",
+      "tmdb": "82",
+      "tvdb": "72879"
+     },
+     "_placed": {
+      "kind": "episode",
+      "season": 1,
+      "episode": 66,
+      "tmdb_episode": 1906361,
+      "tvdb_episode": 101998
+     }
+    },
+    {
+     "id": 22714900,
+     "duration": 564792,
+     "bitrate": 3859,
+     "width": 1416,
+     "height": 1080,
+     "aspectRatio": 1.33,
+     "audioChannels": 6,
+     "audioCodec": "ac3",
+     "videoCodec": "hevc",
+     "videoResolution": "1080",
+     "container": "mkv",
+     "videoFrameRate": "NTSC",
+     "videoProfile": "main 10",
+     "audioProfile": null,
+     "Part": [
+      {
+       "id": 2271490,
+       "key": "/library/parts/2271490/1797213720/file.mkv",
+       "duration": 564792,
+       "file": "/mnt/zurg/shows/Animaniacs.S01.Repack.1080p.UPSCALED.DD.5.1.x265-EDGE2020/Animaniacs.S01E65.Jockey.for.Position.Repack.1080p.UPSCALED.DD.5.1.x265-EDGE2020.mkv",
+       "size": 272429117,
+       "container": "mkv",
+       "videoProfile": "main 10",
+       "audioProfile": null,
+       "Stream": [
+        {
+         "id": 227149001,
+         "streamType": 1,
+         "codec": "hevc",
+         "index": 0,
+         "streamIdentifier": null,
+         "width": 1416,
+         "height": 1080,
+         "profile": "main 10",
+         "level": 120,
+         "refFrames": null,
+         "bitDepth": 10,
+         "chromaSubsampling": "4:2:0",
+         "chromaLocation": null,
+         "codedHeight": null,
+         "codedWidth": null,
+         "codecID": null,
+         "colorPrimaries": null,
+         "colorTrc": null,
+         "colorSpace": null,
+         "colorRange": "tv",
+         "frameRate": 29.97,
+         "scanType": null,
+         "default": true,
+         "displayTitle": "1080p",
+         "extendedDisplayTitle": "1080p (HEVC Main 10)"
+        },
+        {
+         "id": 227149002,
+         "streamType": 2,
+         "codec": "ac3",
+         "index": 1,
+         "streamIdentifier": null,
+         "channels": 6,
+         "audioChannelLayout": "5.1(side)",
+         "samplingRate": 48000,
+         "bitDepth": null,
+         "selected": true,
+         "default": true,
+         "language": "English",
+         "languageCode": "eng",
+         "languageTag": "en",
+         "bitrate": 448,
+         "displayTitle": "English (AC3 5.1)",
+         "extendedDisplayTitle": "English (AC3 5.1)"
+        },
+        {
+         "id": 227149003,
+         "streamType": 3,
+         "canAutoSync": false,
+         "codec": "srt",
+         "index": 2,
+         "streamIdentifier": null,
+         "default": true,
+         "language": "English",
+         "languageCode": "eng",
+         "languageTag": "en",
+         "title": "",
+         "displayTitle": "English",
+         "extendedDisplayTitle": " (English SRT)",
+         "selected": true
+        }
+       ]
+      }
+     ],
+     "hasVoiceActivity": false,
+     "_chapters": [
+      {
+       "id": 22714900001,
+       "index": 1,
+       "startTimeOffset": 0,
+       "endTimeOffset": 489022,
+       "tag": "Chapter 04"
+      },
+      {
+       "id": 22714900002,
+       "index": 2,
+       "startTimeOffset": 489022,
+       "endTimeOffset": 564764,
+       "tag": "Chapter 05"
+      }
+     ],
+     "_hash": "1d4a9a46efb0b606cb070eef3eedf3d3abf2252c",
+     "_probe": "64d3927624c3b51e623d263114c6a121",
+     "_source": "rd",
+     "_sid": "shows/Animaniacs.S01.Repack.1080p.UPSCALED.DD.5.1.x265-EDGE2020/Animaniacs.S01E65.Jockey.for.Position.Repack.1080p.UPSCALED.DD.5.1.x265-EDGE2020.mkv",
+     "_path": "shows/Animaniacs.S01.Repack.1080p.UPSCALED.DD.5.1.x265-EDGE2020/Animaniacs.S01E65.Jockey.for.Position.Repack.1080p.UPSCALED.DD.5.1.x265-EDGE2020.mkv",
+     "_folder": "",
+     "_release": "Animaniacs.S01.Repack.1080p.UPSCALED.DD.5.1.x265-EDGE2020",
+     "_group": "shows/Animaniacs.S01.Repack.1080p.UPSCALED.DD.5.1.x265-EDGE2020",
+     "_ids": {
+      "imdb": "tt0105941",
+      "tmdb": "82",
+      "tvdb": "72879"
+     },
+     "_placed": {
+      "kind": "episode",
+      "season": 1,
+      "episode": 66,
+      "tmdb_episode": 1906361,
+      "tvdb_episode": 101998
+     }
+    },
+    {
+     "id": 22703100,
+     "duration": 488888,
+     "bitrate": 2089,
+     "width": 704,
+     "height": 480,
+     "aspectRatio": 1.33,
+     "audioChannels": 6,
+     "audioCodec": "ac3",
+     "videoCodec": "h264",
+     "videoResolution": "480",
+     "container": "mkv",
+     "videoFrameRate": "NTSC",
+     "videoProfile": "main",
+     "audioProfile": null,
+     "Part": [
+      {
+       "id": 2270310,
+       "key": "/library/parts/2270310/1797213710/file.mkv",
+       "duration": 488888,
+       "file": "/mnt/zurg/shows/Animaniacs/Animaniacs - 1x65 - Jockey for Position - SD DVD.mkv",
+       "size": 127673997,
+       "container": "mkv",
+       "videoProfile": "main",
+       "audioProfile": null,
+       "Stream": [
+        {
+         "id": 227031001,
+         "streamType": 1,
+         "codec": "h264",
+         "index": 0,
+         "streamIdentifier": null,
+         "width": 704,
+         "height": 480,
+         "profile": "main",
+         "level": 30,
+         "refFrames": null,
+         "bitDepth": 8,
+         "chromaSubsampling": "4:2:0",
+         "chromaLocation": null,
+         "codedHeight": null,
+         "codedWidth": null,
+         "codecID": null,
+         "colorPrimaries": null,
+         "colorTrc": null,
+         "colorSpace": "smpte170m",
+         "colorRange": "tv",
+         "frameRate": 29.97,
+         "scanType": "progressive",
+         "pixelAspectRatio": "79:88",
+         "anamorphic": true,
+         "default": true,
+         "language": "English",
+         "languageCode": "eng",
+         "languageTag": "en",
+         "displayTitle": "480p",
+         "extendedDisplayTitle": "480p (H.264)"
+        },
+        {
+         "id": 227031002,
+         "streamType": 2,
+         "codec": "ac3",
+         "index": 1,
+         "streamIdentifier": null,
+         "channels": 6,
+         "audioChannelLayout": "5.1(side)",
+         "samplingRate": 48000,
+         "bitDepth": null,
+         "selected": true,
+         "default": true,
+         "language": "English",
+         "languageCode": "eng",
+         "languageTag": "en",
+         "bitrate": 448,
+         "displayTitle": "English (AC3 5.1)",
+         "extendedDisplayTitle": "English (AC3 5.1)"
+        }
+       ]
+      }
+     ],
+     "hasVoiceActivity": false,
+     "_chapters": [
+      {
+       "id": 22703100001,
+       "index": 1,
+       "startTimeOffset": 0,
+       "endTimeOffset": 488888,
+       "tag": "Chapter  1"
+      }
+     ],
+     "_hash": "c1d657f0019a5c6dead7f2db927380ac95ddb97f",
+     "_probe": "402b2720f377a2097645b9fc07cbccb0",
+     "_source": "rd",
+     "_sid": "shows/Animaniacs/Animaniacs - 1x65 - Jockey for Position - SD DVD.mkv",
+     "_path": "shows/Animaniacs/Animaniacs - 1x65 - Jockey for Position - SD DVD.mkv",
+     "_folder": "Season 01",
+     "_release": "Animaniacs",
+     "_group": "shows/Animaniacs",
+     "_ids": {
+      "imdb": "tt0105941",
+      "tmdb": "82",
+      "tvdb": "72879"
+     },
+     "_placed": {
+      "kind": "episode",
+      "season": 1,
+      "episode": 66,
+      "tmdb_episode": 1906361,
+      "tvdb_episode": 101998
+     }
+    }
+   ],
+   "_identity": "tmdb:82",
+   "_release": "Animaniacs.S01.1080p.UPSCALED.DD.5.1.x265-EDGE2020",
+   "_hash": "70f7cbf409b6607540b7904dba8ef69edc8cc264",
+   "_source": "rd",
+   "_sid": "shows/Animaniacs.S01.1080p.UPSCALED.DD.5.1.x265-EDGE2020/Animaniacs.S01E65.Jockey.for.Position.1080p.UPSCALED.DD.5.1.H.265.-EDGE2020.mkv",
+   "_path": "shows/Animaniacs.S01.1080p.UPSCALED.DD.5.1.x265-EDGE2020/Animaniacs.S01E65.Jockey.for.Position.1080p.UPSCALED.DD.5.1.H.265.-EDGE2020.mkv",
+   "_ids": {
+    "imdb": "tt0105941",
+    "tmdb": "82",
+    "tvdb": "72879"
+   },
+   "_group": "shows/Animaniacs.S01.1080p.UPSCALED.DD.5.1.x265-EDGE2020",
+   "_folder": "",
+   "_placed": {
+    "kind": "episode",
+    "season": 1,
+    "episode": 66,
+    "tmdb_episode": 1906361,
+    "tvdb_episode": 101998
+   },
+   "_generatedTitle": true,
+   "year": 1993,
+   "originallyAvailableAt": "1993-09-13",
+   "contentRating": "TV-Y7",
+   "_poster_url": "https://image.tmdb.org/t/p/original/8TThBwlIZnzCFkj21rv5Nv2lTNG.jpg",
+   "_described": 4,
+   "_identify": {
+    "source": "placed",
+    "imdb": "tt0105941",
+    "tmdb": 82,
+    "plex": "plex://show/5d9c07fe2df347001e3a7d17"
+   },
+   "duration": 564800,
+   "index": 66,
+   "parentIndex": 1,
+   "librarySectionID": 2,
+   "librarySectionTitle": "TV Shows",
+   "librarySectionKey": "/library/sections/2",
+   "parentRatingKey": "118318",
+   "parentKey": "/library/metadata/118318",
+   "parentTitle": "Season 1",
+   "parentThumb": "/library/metadata/118318/thumb/1792733959",
+   "grandparentRatingKey": "104981",
+   "grandparentKey": "/library/metadata/104981",
+   "grandparentTitle": "Animaniacs",
+   "grandparentThumb": "/library/metadata/104981/thumb/1791897222",
+   "grandparentArt": "/library/metadata/104981/art/1791897222",
+   "grandparentGuid": "plex://show/5d9c07fe2df347001e3a7d17",
+   "parentGuid": "plex://season/65dd8dbef97685e8c5506592",
+   "_own_content_rating": true,
+   "_art_url": "https://image.tmdb.org/t/p/original/8TThBwlIZnzCFkj21rv5Nv2lTNG.jpg",
+   "UltraBlurColors": {
+    "topLeft": "1a1a1e",
+    "topRight": "24242a",
+    "bottomRight": "15151a",
+    "bottomLeft": "1f1f26"
+   },
+   "grandparentSlug": "animaniacs",
+   "_scanned": true,
+   "_thumbFor": "https://image.tmdb.org/t/p/original/8TThBwlIZnzCFkj21rv5Nv2lTNG.jpg",
+   "_artFor": "https://image.tmdb.org/t/p/original/8TThBwlIZnzCFkj21rv5Nv2lTNG.jpg",
+   "_retry": {
+    "n": 1,
+    "at": 1797560675
+   }
+  }
+ }
+}

@@ -27,6 +27,20 @@ fn expired(incomplete: bool, answer: &Value) -> bool {
     incomplete && answer.get("_rexCachedAt").and_then(Value::as_i64).is_none_or(|at| now() - at >= INCOMPLETE_FOR)
 }
 
+/// Whether an answer may be filled later, so is kept a day and then asked again: a match or
+/// children list with no rows (the production rex drew Camp CrunchLabs on the blank tile after its
+/// poster was added, 2026-10-12, when every answer was kept for good); one holding fewer rows than
+/// its `totalSize` (before every page was read, a list was kept as its first 50 rows); and a match
+/// whose title has no poster yet (The Adventures of Baron Munchausen on a real library, 2026-11-19:
+/// the agent names neither poster nor background and lists no images, and the blank tile's retry
+/// read the kept answer every time, five days apart).
+fn incomplete(method: &str, answer: &Value) -> bool {
+    let rows = answer.pointer("/MediaContainer/Metadata").and_then(Value::as_array);
+    let total = answer.pointer("/MediaContainer/totalSize").and_then(Value::as_u64).unwrap_or(0) as usize;
+    let posterless = |rows: &Vec<Value>| method == "POST" && rows[0].get("thumb").and_then(Value::as_str).is_none_or(str::is_empty);
+    rows.is_none_or(|rows| rows.is_empty() || rows.len() < total || posterless(rows))
+}
+
 /// Stamp an incomplete answer with when it was kept.
 fn stamped(incomplete: bool, mut answer: Value) -> Value {
     if let (true, Some(object)) = (incomplete, answer.as_object_mut()) {
@@ -67,7 +81,10 @@ fn localised(method: &str, path: &str, language: &str) -> (String, Vec<(&'static
     }
     let country = country.map(|country| format!("X-Plex-Country={country}&")).unwrap_or_default();
     let joint = if path.contains('?') { '&' } else { '?' };
-    (format!("{path}{joint}{country}X-Plex-Language={language}"), Vec::new())
+    // A refresh's ask (`updating=1`) names its text format last, as plexlab's do (2026-11-26,
+    // `tests/fixtures/refresh_s1434.json`); its matches and children asks name none.
+    let format = if path.contains("updating=1") { "&X-Plex-Text-Format=markdown" } else { "" };
+    (format!("{path}{joint}{country}X-Plex-Language={language}{format}"), Vec::new())
 }
 
 pub(crate) struct PlexMeta {
@@ -75,6 +92,8 @@ pub(crate) struct PlexMeta {
     claim: super::plextv::SharedClaim,
     cache_path: PathBuf,
     cache: DiskCache,
+    /// By a show's agent id, the theme url that last answered, or none and when it failed (`theme`).
+    themes: Mutex<HashMap<String, (Option<String>, i64)>>,
 }
 
 impl std::fmt::Debug for PlexMeta {
@@ -113,7 +132,7 @@ fn python_json(value: &Value) -> String {
 
 impl PlexMeta {
     pub(super) fn new(claim: super::plextv::SharedClaim, cache_path: PathBuf) -> Self {
-        Self { claim, cache: DiskCache::open(&cache_path), cache_path }
+        Self { claim, cache: DiskCache::open(&cache_path), cache_path, themes: Mutex::default() }
     }
 
     /// The agent as a library whose `language` is this asks it.
@@ -146,33 +165,123 @@ pub(crate) struct InLanguage<'a> {
 
 impl crate::identify::PlexSource for InLanguage<'_> {
     fn call(&self, method: &str, path: &str, body: Option<&Value>) -> Option<Value> {
-        self.agent.call(self.language, method, path, body)
+        self.agent.call(self.language, method, path, body, false, true)
+    }
+}
+
+/// Each language its own answer, so a library whose language changes is asked again rather than
+/// shown what another language was told. en-US keeps the key it was kept under while rex sent no
+/// language, so English libraries keep what they hold.
+fn keyed(language: &str, key: String) -> String {
+    match locale(language).0 {
+        "en-US" => key,
+        other => format!("{other} {key}"),
     }
 }
 
 impl PlexMeta {
-    fn call(&self, language: &str, method: &str, path: &str, body: Option<&Value>) -> Option<Value> {
-        let key = cache_key(method, path, body);
-        // Each language its own answer, so a library whose language changes is asked again rather
-        // than shown what another language was told. en-US keeps the key it was kept under while
-        // rex sent no language, so English libraries keep what they hold.
-        let key = match locale(language).0 {
-            "en-US" => key,
-            other => format!("{other} {key}"),
+    /// A title described from a kept answer (a match, a season's children) takes the artwork and
+    /// ratings `title_now` last read for its guid: those answers are kept for good, and a push that
+    /// identifies a row again, or a Fix Match, would put back the urls the agent has since replaced
+    /// and the scores a refresh replaced.
+    pub(super) fn newer_description(&self, language: &str, title: &mut Value) {
+        let id = title.get("guid").and_then(Value::as_str).and_then(|guid| guid.strip_prefix("plex://")?.split_once('/')).map(|(_, id)| id.to_string());
+        let Some(id) = id else {
+            return;
         };
+        let Some(now) = self.cache.get(&keyed(language, cache_key("GET", &format!("/library/metadata/{id}"), None))) else {
+            return;
+        };
+        let (Some(now), Some(title)) = (now.pointer("/MediaContainer/Metadata/0"), title.as_object_mut()) else {
+            return;
+        };
+        for field in ["thumb", "art", "theme", "Image"] {
+            if let Some(value) = now.get(field) {
+                title.insert(field.to_string(), value.clone());
+            }
+        }
+        // The scores as the newer answer gives them, none where it gives none.
+        for field in crate::metadata::RATINGS {
+            match now.get(field) {
+                Some(value) => title.insert(field.to_string(), value.clone()),
+                None => title.shift_remove(field),
+            };
+        }
+    }
+
+    /// A title as Plex's agent describes it now (`GET /library/metadata/{id}`, as plexav's PMS reads
+    /// an item, `music/agent.json`; with `query`, as plexlab's refresh asks it), asked past
+    /// `plex_cache.db`: the agent replaces a title's artwork and the urls it gave before stop
+    /// answering (Funny Money's gracenote poster 403'd, 2026-11-17, while the agent named another).
+    /// The title and the episodes a season's answer holds (`includeChildren=1`: no request of a
+    /// refresh asks an episode on its own; a show's seasons are asked each) are kept under each
+    /// title's own item key, which `newer_description` reads, and the guids whose answer is not
+    /// the one kept before are returned with it: plexlab's
+    /// refresh saves, and stamps, a title only then (2026-11-26: Big Buck Bunny's answer the same
+    /// as the last, nothing moved; Season 1 and its episodes, last asked 2026-09-12, saved, and
+    /// asked again 52 s later inside the show's refresh, the same answer, not). `None` when the
+    /// agent gave no answer, `Some(None)` when it answered naming no such title.
+    pub(super) fn title_now(&self, language: &str, id: &str, query: &str) -> Option<Option<(Value, HashSet<String>)>> {
+        let path = if query.is_empty() { format!("/library/metadata/{id}") } else { format!("/library/metadata/{id}?{query}") };
+        let answer = self.call(language, "GET", &path, None, true, false)?;
+        let Some(title) = answer.pointer("/MediaContainer/Metadata/0").cloned() else {
+            return Some(None);
+        };
+        let mut own = title.clone();
+        let held = own.as_object_mut().and_then(|own| own.shift_remove("Children"));
+        let held = held.as_ref().and_then(|children| children.get("Metadata")).and_then(Value::as_array).cloned().unwrap_or_default();
+        let held = held.into_iter().filter(|row| row.get("type").and_then(Value::as_str) == Some("episode"));
+        let mut changed = HashSet::new();
+        for mut row in std::iter::once(own).chain(held) {
+            // Signed anew each day, which is no change of the title's.
+            if let Some(theme) = row.get_mut("theme") {
+                *theme = crate::metadata::unsigned(theme);
+            }
+            let Some(guid) = row.get("guid").and_then(Value::as_str).map(str::to_string) else {
+                continue;
+            };
+            let Some(id) = guid.strip_prefix("plex://").and_then(|rest| rest.split_once('/')).map(|(_, id)| id.to_string()) else {
+                continue;
+            };
+            let key = keyed(language, cache_key("GET", &format!("/library/metadata/{id}"), None));
+            let kept = self.cache.get(&key);
+            if kept.as_ref().and_then(|kept| kept.pointer("/MediaContainer/Metadata/0")) != Some(&row) {
+                self.cache.put(&key, &json!({"MediaContainer": {"size": 1, "Metadata": [row]}}));
+                changed.insert(guid);
+            }
+        }
+        Some(Some((title, changed)))
+    }
+
+    /// What `fetch` reads of a show's theme music at the url the agent signs for it now
+    /// (`metadata::unsigned`): the one that last answered, else a new one asked for. One that
+    /// fails is not asked for again for ten minutes, as the agent may be down or have none.
+    pub(super) fn theme<T>(&self, language: &str, id: &str, fetch: impl Fn(&str) -> Option<T>) -> Option<T> {
+        let themes = || self.themes.lock().unwrap_or_else(PoisonError::into_inner);
+        let kept = themes().get(id).cloned();
+        match kept {
+            Some((Some(url), _)) => {
+                if let Some(read) = fetch(&url) {
+                    return Some(read);
+                }
+            }
+            Some((None, failed)) if now() - failed < 600 => return None,
+            _ => {}
+        }
+        let answer = self.call(language, "GET", &format!("/library/metadata/{id}"), None, true, false);
+        let url = answer.as_ref().and_then(|answer| answer.pointer("/MediaContainer/Metadata/0/theme")?.as_str()).filter(|url| !url.is_empty());
+        let read = url.and_then(&fetch);
+        themes().insert(id.to_string(), (url.filter(|_| read.is_some()).map(str::to_string), now()));
+        read
+    }
+
+    /// `keep`: the answer is kept under its request's key (`title_now` keeps each title it holds itself).
+    fn call(&self, language: &str, method: &str, path: &str, body: Option<&Value>, fresh: bool, keep: bool) -> Option<Value> {
+        let key = keyed(language, cache_key(method, path, body));
         let (asked, localised_headers) = localised(method, path, language);
-        // A match or children list with no rows may be filled later: kept a day, then asked
-        // again (the production rex drew Camp CrunchLabs on the blank tile after its poster was
-        // added, 2026-10-12, when every answer was kept for good).
-        // So is one holding fewer rows than its `totalSize`: before every page was read, a list
-        // was kept as its first 50 rows.
-        let incomplete = |answer: &Value| {
-            let rows = answer.pointer("/MediaContainer/Metadata").and_then(Value::as_array);
-            let total = answer.pointer("/MediaContainer/totalSize").and_then(Value::as_u64).unwrap_or(0) as usize;
-            rows.is_none_or(|rows| rows.is_empty() || rows.len() < total)
-        };
+        let incomplete = |answer: &Value| incomplete(method, answer);
         let cached = self.cache.get(&key);
-        if let Some(hit) = cached.as_ref().filter(|hit| !expired(incomplete(hit), hit)) {
+        if let Some(hit) = cached.as_ref().filter(|hit| !fresh && !expired(incomplete(hit), hit)) {
             return Some(hit.clone());
         }
         // Read token and identity together on every network call: the shared claim's daily
@@ -180,7 +289,7 @@ impl PlexMeta {
         let headers = {
             let claim = self.claim.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
             let Some(token) = claim.token.as_ref().filter(|token| !token.is_empty()) else {
-                return cached;
+                return cached.filter(|_| !fresh);
             };
             let mut headers = claim.pms_headers("PlexMediaServer", false);
             for (name, value) in &mut headers {
@@ -242,10 +351,12 @@ impl PlexMeta {
         }
         // The provider unreachable: the answer it gave before, however empty.
         let Some(answer) = fetched else {
-            return cached;
+            return cached.filter(|_| !fresh);
         };
         let answer = stamped(incomplete(&answer), answer);
-        self.cache.put(&key, &answer);
+        if keep {
+            self.cache.put(&key, &answer);
+        }
         Some(answer)
     }
 }
@@ -282,6 +393,16 @@ pub(crate) fn relink(items: &mut [Value], catalog: &Path, client: String, name: 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_match_without_a_poster_is_asked_again() {
+        let answer = |row: Value| json!({"MediaContainer": {"Metadata": [row]}});
+        assert!(incomplete("POST", &answer(json!({"guid": "plex://movie/5d77683b6f4521001ea9d3e3"}))));
+        assert!(!incomplete("POST", &answer(json!({"guid": "plex://movie/x", "thumb": "https://metadata-static.plex.tv/p.jpg"}))));
+        // A season's episodes without a still are as complete as the agent makes them.
+        assert!(!incomplete("GET", &answer(json!({"guid": "plex://episode/x"}))));
+        assert!(incomplete("POST", &json!({"MediaContainer": {"Metadata": []}})));
+    }
 
     #[test]
     fn cache_keys_are_the_python_modules() {

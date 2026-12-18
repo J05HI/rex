@@ -123,6 +123,7 @@ Where things live in `rust/src/`:
 |---|---|
 | `main.rs` | The CLI: the server flags (argparse's, refusals included), the `catalog` and `manager` subcommands, and the test-only adapters the suites drive (`test_native_phase2.py`, `test_mediainfo.py`, the corpus recorders) |
 | `catalog_tool.rs` | `rex catalog`: `--seed` an empty library under `--mount` (default `/mnt/rex`; `--mount`, `--movies` and `--shows` repeat; a re-seed keeps the machineIdentifier), `--convert` a JSON catalog into a database, `--relink` Plex's guids |
+| `support.rs` | `rex support`: rex's log redacted again with today's rules, the running rex's sources checked from this machine, sent to DMM's support server (support-logs' `/v1/bundles`, as rex-android and zurg send theirs) for a code to post instead of the log; `--save` and a refused upload write `rex-support.json.gz` |
 | `manager.rs` | `rex manager`: the control service that runs no server until one is started, then supervises the ones it started (API on 127.0.0.1:32300, CLI, a page); Linux and macOS only; docs/setup.md "Running several servers" |
 | `runtime.rs` | The request loop, the route table and most projections; `serve` starts GDM, the state saver and the plex.tv threads |
 | `runtime/wire.rs` | The response envelope: header order, Range/416, CORS, gzip, websocket handshake |
@@ -130,6 +131,8 @@ Where things live in `rust/src/`:
 | `runtime/source.rs`, `runtime/feed.rs`, `runtime/scan.rs` | Sources (registered over `PUT /rex/sources/{name}`, kept in the state file, deleted with a confirmation: where a Part's bytes are), the feed API sources push items to, open to any peer on a private network (`feed::source_peer`, `docs/feed-api.md`), and the rows those items become: added, held until probed, filled, re-identified, trashed, keys minted once (`mint_key`); a show's file its source did not place is numbered in its release's file order (`number_unplaced`), never by its name; and what a person matched, listed back to its source (`feed_matches`: rows marked `_matched`/`_matched_at`, versions a merge moved marked on their Media) |
 | `runtime/universal.rs` | The video transcoder (`REX_TRANSCODER`): the conversion decision's plan and Media, `start.m3u8`/`start.mpd`, segments served outside the runtime lock, one FFmpeg per session with the hardware ladder, seeks, throttling and the idle reaper, and the `TranscodeSession` rows |
 | `runtime/livetv.rs` | Live TV: a live channel a source pushed with a `channel` is a channel of one DVR (`docs/feed-api.md`, "Live TV"), answered as plexav's (a PMS with an HDHomeRun and an XMLTV guide, no Plex Pass, so no Record): the provider, the guide, What's On, pages, search and the tune, whose session plays the channel row's own live conversion (findings, "Live TV") |
+| `runtime/playout.rs` | Channels from the library: a Live TV channel whose guide names library rows (`item`/`play`, `docs/feed-api.md`), its conversion one FFmpeg run a clip on the session's segment clock, every file converted to one 720p H.264/AAC picture and sound (findings, "Channels from the library") |
+| `runtime/extension_library.rs` | The library read: `GET /rex/extensions/library` (a grant's `library`) and `GET /rex/feed/{source}/library` (any registered source), films and shows with their episodes by ratingKey, never a file |
 | `runtime/subtitles.rs` | Subtitle search, apply and automatic subtitles: Plex's provider alone (`streams/matches`, claimed only; no addons), ranked by release name, each kept candidate measured against the release (its embedded text track through `mkvsubs`, else with `REX_TRANSCODER` six 90 s audio windows), corrected by a shift or a frame-rate ratio and stored as UTF-8 (`_content`); automatic jobs start on the detail request, play-queue creation and the decision, each for one version (the decision's `mediaIndex`, kept for an item of several; a search or apply with no `mediaItemID` follows it), only a play's reads audio (a detail request's unchecked pick is checked and fixed in place on play), and the decision waits up to 3 s for one (findings, "Subtitle search and automatic subtitles") |
 | `runtime/plexmeta.rs`, `identify.rs` | Plex's metadata agent (the claim's server token), and which title a release is: the ids its source placed it with, or a TMDB id set by hand at the source (`placed`; `scan::identified_by`), asking Plex's agent for its guid by external id, whose answer and children rows are all a row shows (`metadata::describe`); nothing is read off a name, and what arrives with neither stays for Fix Match, which searches Plex's agent |
 | `runtime/plextv.rs` | claim/heartbeat/account state (`REX_PLEXTV_URL` points plex.tv and Plex's agent at a stub) |
@@ -172,7 +175,9 @@ socket alone and never `X-Forwarded-For` or `Host` (`feed::source_peer`, which a
 Tailscale and link-local to `private_address`). Other peers take the normal PMS
 authentication/unknown-route path, not a source-specific refusal. The
 unclaimed gate itself refused zurgs naming rex by host name or over Tailscale, so it is not
-this one. rex-direct forwards rex's port from the internet, and this keeps the feed off it. Registering is the only way a source
+this one. rex-direct forwards rex's port from the internet, and this keeps the feed off it.
+`REX_FEED_TOKEN`, unset by default and in no setup guide, makes it want that token as well (`feed::feed_token`,
+2026-12-11): for a host behind a proxy or Swarm's ingress, where every visitor's address is private. Registering is the only way a source
 exists (`ZURG_URL` is not read): a row keeps its `_source`/`_path`, and a catalog row from
 the old WebDAV scanner reads through the registered source whose `mount` holds its file,
 so either plays again once its source registers. `DELETE /rex/sources/{name}` answers a
@@ -245,6 +250,10 @@ only an RFC 1918 or ULA one, never loopback, a tunnel's, a public one or 100.64/
 flag, as a real PMS announces its interfaces (`pms_announce_connections_s1422.json`), after
 `--announce-url`'s comma-separated list of extra addresses, each its own connection; a setup
 names only an HTTPS address of its own there (2026-10-24: every guide used to type the LAN IP).
+A claimed VPS with only a public IPv4 and no configured connection temporarily announces
+`https://<ip>:<direct port>` so rex-direct can verify ownership through plex.tv. Its certified
+name replaces the IP. With rex-direct off, a public address still needs an explicit URL.
+`tests/test_vps_announce.py` reproduces this in an isolated Linux namespace.
 A start refuses an entry plex.tv would keep no
 connection from: one that is not `http(s)://` and a host (a pasted Markdown link is answered 200
 and lists nothing) or a 100.64.0.0/10 address (plex.tv's firewall 403s the whole announce;
@@ -283,7 +292,7 @@ missing (`plextv::settle_after_provider`; findings, "The provider's address, tak
 A real claim -- `POST /myplex/claim?token=` with a token from `plex.tv/api/claim/token.json`,
 once per machineIdentifier -- makes rex register the way a real PMS does (findings, "The
 experiment, run"): `POST /servers.xml` writes plex.tv's server record (422 is its normal
-answer), and the pubsub stream it then holds open is what clients read as `presence`. The
+answer; sent again every 24 h as a real PMS does, or plex.tv stops handing clients an `accessToken`), and the pubsub stream it then holds open is what clients read as `presence`. The
 claim is kept in `claim_state.json`, so a restart re-registers without claiming again. A
 claimed server gates every request as a real PMS does: its own token, the tokens
 `plex.tv/api/v2/server/access_tokens` lists for it (re-read for an unknown token, and kept in
@@ -301,6 +310,9 @@ An unclaimed server without `--token` serves no client (Ben, 2026-10-19): with n
 has no token to ask Plex's agent with. It answers the always-open paths (`/identity`, `/web`,
 the source API) and takes `POST /myplex/claim` only from its own networks, as an unclaimed PMS
 gates every request (`local_request`; findings, "The gate an unclaimed server keeps").
+`REX_CLAIM` (`plextv::claim_on_start`, 2026-12-11) is a claim code an unclaimed start redeems itself,
+for a hosted install whose owner only reaches rex through a proxy that gate refuses. Each code
+goes to plex.tv once: its hash is in `claim_state.json` (`tried_claim`) before it is sent.
 `--assert-claimed`, the suites' stand-in for a claim, keeps that gate for every route. rex reads
 no account token: `PLEX_TOKEN` is not read since 2026-10-19. An unclaimed server announces
 nothing: plex.tv applies a device PUT to the device that owns the token, so the 2026-09-11
@@ -577,6 +589,8 @@ python3 tests/test_ui_surface.py            # context menu + every server page, 
 python3 tests/test_all.py                   # play queue → decision → byte reads → real decode
 python3 tests/conformance.py                # drives rex with python-plexapi
 python3 tests/test_mediainfo.py             # the mediainfo adapter against a real PMS's analysis; no server
+python3 tests/test_extensions.py            # grants and playback journal
+python3 tests/test_web_direct_subtitles.py # Web direct play, selected track and seek
 python3 tests/test_persist.py               # --state across SIGTERM, SIGKILL and a rebuilt catalog; starts its own
 python3 tests/test_sqlite_store.py          # the state/catalog database: rows written per save, legacy import; starts its own
 REX_OLD_SERVER=<an older release's rex> python3 tests/test_state_compat.py
@@ -585,6 +599,9 @@ python3 tests/test_perf_part_read.py        # a byte read finds its Part without
 python3 tests/test_perf_search_typo.py      # a misspelt search answers in milliseconds and holds no other request
 python3 tests/test_perf_search_rank.py      # a search for "the" ranks thousands of hits keyed once a row (the web client's request)
 python3 tests/test_perf_feed_listing.py     # a source's listing and a snapshot's end read no row from disk and hold no Plex request
+python3 tests/test_perf_touched_rows.py     # a request after a push walks none of the rows it wrote (/identity at 1.4 s on a Core 2 Duo)
+python3 tests/test_perf_sort_media.py       # a grid sorted by bitrate, resolution or duration reads no row from the state file, in
+                                            # the same order as before (40,000 films: 2.4-3.6 s to 0.06-0.09 s, card 868)
 python3 tests/test_perf_livetv.py           # a lineup of 300 channels a week deep: the grid and lineup in milliseconds, holding no Plex request
 python3 tests/test_perf_bandwidth.py        # three days of per-second byte counts: a day of seconds kept, older ones per hour, the graph fast
 python3 tests/test_perf_blur.py             # 400 albums whose covers read slowly: listings never wait for the artwork analysis
@@ -593,6 +610,7 @@ python3 tests/test_perf_stream_levels.py    # a track's levels and lyrics found 
 python3 tests/test_manager.py               # rex manager end to end: create, start, crash restart, give-up, restore; starts its own
 python3 tests/test_concurrency.py           # barrier races, 32-thread load, backlog, --state kills, reaper, slow sockets; ~4 min
 python3 tests/test_plextv.py                # claim, announce, account import and restart against a LOCAL stub plex.tv
+python3 tests/test_startup_claim.py         # REX_CLAIM against that stub: claims once, never sends a code twice, never stops rex; ~1 min
 python3 tests/test_session_reaper.py        # Now Playing's 180 s + 30 s-tick reaper; ~3.5 min of wall clock
 python3 tests/test_paused_limit.py          # MinutesAllowedPaused ends a paused session through its timeline; ~70 s
 python3 tests/test_webhooks.py              # a claimed server posts the owner's plex.tv webhooks: play, pause, resume, scrobble, stop
@@ -601,6 +619,12 @@ python3 tests/test_closed_output.py         # SIGTERM still stops rex when nothi
 python3 tests/test_cli.py                   # main()'s argparse: --help anywhere, refusals, --flag=value, prefixes, --web-root
                                             # default, a missing catalog seeded on start
 python3 tests/test_server_log.py            # every route's log line and level, Download Logs, filters=log, SSE/websocket channels
+python3 tests/test_log_redaction.py         # no token reaches stderr or Download Logs, at INFO or --verbose: artwork fetches, posters by url,
+                                            # failed fetches, play queues, client log lines; masked by the log sink itself (card 850)
+python3 tests/test_support.py              # rex support: the log redacted again (real lines, older builds' tokens), each source checked from
+                                            # this machine, the support-logs upload (stub), its 503 saved to rex-support.json.gz, --save, stdin
+python3 tests/test_pick_credentials.py      # a picture picked by a url carrying a token or password keeps none in the state file: fetched
+                                            # then and kept under the bare url, and a start cleans what an older build stored (card 859)
 python3 tests/test_parity_listings.py       # section listings, /library roots, Add Library, section prefs: the oracle's values
 python3 tests/test_parity_metadata.py       # item detail, children, tags, top leaves, alternates: the oracle's values
 python3 tests/test_parity_hubs.py           # hubs, search, voice search, autocomplete, matches: the oracle's values
@@ -651,6 +675,11 @@ python3 tests/test_livetv.py                # Live TV, a DVR of a source's live 
                                             # 1.43.4 PMS with an HDHomeRun and XMLTV): guide, What's On, pages, search, listings, the DVR,
                                             # Plex Web's and Android's tune played to decoded segments; a favourite plex.tv
                                             # keeps found by its number; no channel leaves the tunerless answers; needs ffmpeg
+python3 tests/test_livetv_schedule.py       # a channel whose guide names library rows: tuned as Plex Web does, its live playlist read across
+                                            # programme changes, a one-segment slate and a file gone at its source, then over DASH: one 720p
+                                            # H.264/AAC stream on one clock; not offered without an FFmpeg; needs ffmpeg
+python3 tests/test_extension_library.py     # the library read: a grant's libraries paged by ratingKey, shows with their episodes, refusals, a source's own read
+python3 tests/test_perf_library_read.py     # a source's library read pages 4,000 films (40,000 with REX_PERF_SORT_MOVIES) reading only each page's rows
 python3 tests/test_livetv_shared.py         # a shared user's Live TV with the share's allowTuners 1 and 0, as plexav answered
                                             # it: the provider listed, reads and the tune, all 403 at 0 but What's On
 python3 tests/test_download_queue.py        # offline downloads: Plex for Android's queue flow, each item converted to one mp4
@@ -710,11 +739,26 @@ python3 tests/test_feed_episode_ids.py      # a pushed `tmdb_episode` is Plex's 
 python3 tests/test_feed_kind_change.py      # a version placed in a library of the other kind leaves its row of several, pushed whole or by
                                             # its digest (asked for whole); a person's match, unnumbered episodes and a rex with no show library
                                             # keep the row (a Discord user's Primal S03, two releases once a film)
+python3 tests/test_feed_late_film_ids.py    # a film its source places as another title moves there: a film of one joins the row that title
+                                            # already is, a version of several leaves for a row of its own, compared by every id pushed (fun's
+                                            # End of Evangelion, still The Dark Horse, and Peter Pan 2003 in the 1953 film); a person's match kept
+python3 tests/test_feed_episode_other_show.py # a version its source places under another show leaves the row of several for that show, by
+                                            # digest (asked for whole) or whole, when none of its ids is one the row's show is known by
+                                            # (fun's Monster S2E1 among Digimon's); ids in common keep it; a person's match kept
+python3 tests/test_feed_unnumbered_episodes.py # a file pushed as an episode of a show with no numbers is taken as unplaced: a version it is of an
+                                            # episode leaves, and it is shown unmatched under its release's name (fun's Farthing Wood DVD streams,
+                                            # Futurama's Polish S06); a person's match kept
+python3 tests/test_feed_episode_placed_guid.py # an episode placed by its TVDB or IMDb id as well as its TMDB id is Plex's episode listing any of them,
+                                            # and a row that is not that episode moves there on its key; a person's locked index kept (fun's
+                                            # Animaniacs S1E44-E47, one off under index locks)
+python3 tests/test_feed_fold_rounds.py      # the releases of one episode (one agent guid) are one row even when the row that survives holds another
+                                            # file of each of them (fun's Animaniacs S1E66: You Risk Your Life beside the local Jockey for Position row)
 python3 tests/test_feed_source_named_move.py # a file placed by ids moves, on its key, to a show its source names itself (`kind: episode`, no
                                             # ids): the show it leaves keeps its title and goes once empty; a person's state and match kept (One Pace)
 python3 tests/test_feed_retry_placed.py     # an episode its source placed that Plex's agent had not named is named by the ten-minute retry, without a push (Animaniacs), one of several releases placed alike too (Re:ZERO S1E79)
 python3 tests/test_feed_named_on_claim.py   # what a source placed before rex could ask Plex's agent is named the moment it is claimed, and once
                                             # the agent is back on the next push, its show included (a sponsor's 7,035 releases)
+python3 tests/test_feed_token.py            # REX_FEED_TOKEN: every source route refused without it, nothing else asks for it, off by default
 python3 tests/test_metadata_language.py     # a library's language is what Plex's agent is asked in, where a PMS puts it (match headers,
                                             # item GET query), music too; each language its own cache entry (rex#9)
 python3 tests/test_feed_versions_1017.py    # one row per episode whatever its guid, other files of one release apart, a trashed row folded or brought back (SpongeBob S10E64, Freakazoid)
@@ -727,6 +771,16 @@ python3 tests/test_auto_collections.py      # "Minimum automatic collection size
 python3 tests/test_agent_description.py     # what Plex's agent says of a title, as plexlab shows it: theme music, clear logos, square art,
                                             # every credited person, original titles, networks as an axis; rows an older rex described given
                                             # them at a start; the bytes need Plex's hosts, else skip
+python3 tests/test_refresh_artwork.py       # artwork Plex's agent replaced (a film's, a show's and its season's, an episode's still, a theme):
+                                            # asked again past the cache on Refresh Metadata and when its fetch fails (once a row's urls per
+                                            # start, an agent that gave no answer ten minutes on); a person's pick, an upload and a source's
+                                            # own artwork kept
+python3 tests/test_refresh_ratings.py       # ratings as plexlab's follow Plex's agent: a refresh takes its new scores (plexlab's
+                                            # 2026-11-12 pass), a Fix Match and a start keep them, a film's rating only with its
+                                            # image (Tears of Steel), a person's locked score kept
+python3 tests/test_refresh_updates.py       # what a refresh asks and moves, as plexlab's of 2026-11-26: plexlab's queries (a show,
+                                            # then each season, a season's episodes inside its answer), updatedAt and every artwork
+                                            # path to the PUT's second only for a title whose answer changed, frames after the answer
 python3 tests/test_sources.py               # registering sources, and sources that are not zurg: a server ignoring Range,
                                             # a redirect to a CDN, a restart, rows before registration, the two-step delete
 python3 tests/test_server_command.py        # the launcher's default and REX_SERVER override
@@ -789,7 +843,7 @@ with `--no-state` — but run it against a test instance, started on the fixture
 checks are written against:
 
 ```bash
-REX_ARTWORK_ANALYSIS=off rust/target/release/rex --port 32500 --catalog tests/catalog_ui.json --assert-claimed --no-state &
+REX_ARTWORK_ANALYSIS=off REX_TRANSCODER=off rust/target/release/rex --port 32500 --catalog tests/catalog_ui.json --assert-claimed --no-state &
 python3 tests/test_ui_surface.py --base http://127.0.0.1:32500
 ```
 

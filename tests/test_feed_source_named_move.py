@@ -13,8 +13,9 @@ for the rest.
 both ways, and Plex's provider's answers for the first (its `_about` says how each was made). Then:
 
 * claimed, One Piece named by Plex's agent, pushed a release at a time as zurg's change pushes go:
-  Dressrosa's 48 files and Water Seven 08 leave One Piece for One Pace on their keys, with a person's
-  watch state and locked title; One Piece, which still holds Reverse Mountain, keeps its title and
+  Dressrosa's 48 files, which DMM placed as One Piece's but numbered nowhere and so stood apart,
+  unmatched (`test_feed_unnumbered_episodes.py`), and Water Seven 08 go to One Pace on their keys,
+  with a person's watch state and locked title; One Piece, which still holds Reverse Mountain, keeps its title and
   guid; once the rest is pushed, One Piece and Netflix Stand Up Specials (where DMM had put the
   Specials) hold nothing and are gone, show and season, with the `deleted` frames a real PMS sends
   for them; the 51 files are one show, One Pace, each on its arc and part; pushed again, nothing changes;
@@ -41,6 +42,7 @@ NETFLIX = "plex://show/5d9c0834e264b7001fc3ec53"
 EPISODES = [item for item in FIXTURE["after"] if item.get("kind") == "episode"]
 FIRST = [item for item in EPISODES if "Dressrosa" in item["id"] or "Water Seven 08" in item["id"]]
 SHOWS = "/library/sections/2/all"
+REVERSE = [item for item in FIXTURE["before"] if "Reverse Mountain" in item["id"]]
 # A Dressrosa file a person watches, and one they retitle: rows of a file each.
 DRESSROSA_WATCHED = next(item["id"] for item in EPISODES if "Chapter 720-721" in item["id"])
 DRESSROSA_LOCKED = next(item["id"] for item in EPISODES if "Chapter 730-731" in item["id"])
@@ -110,17 +112,21 @@ def main():
     work, server = start(bytes_port, "named")
     try:
         before = server.keys()
-        rows = [server.row(before[item["id"]]) for item in FIRST if "Dressrosa" in item["id"]]
+        rows = [server.row(before[item["id"]]) for item in REVERSE]
         piece = {row.get("grandparentRatingKey") for row in rows}
         piece_key, piece_season = next(iter(piece), None), rows[-1].get("parentRatingKey")
-        check("named: Dressrosa's 48 files are episodes of One Piece as Plex's agent names it",
-              len(piece) == 1 and server.row(piece_key).get("guid") == ONE_PIECE, (piece, server.row(piece_key).get("guid")))
+        check("named: Reverse Mountain's two files are episodes of One Piece as Plex's agent names it",
+              len(piece) == 1 and server.row(piece_key).get("guid") == ONE_PIECE and server.row(piece_key).get("leafCount") == 2,
+              (piece, server.row(piece_key).get("guid"), server.row(piece_key).get("leafCount")))
+        apart = {server.row(before[item["id"]]).get("grandparentRatingKey") for item in FIRST if "Dressrosa" in item["id"]}
+        check("named: Dressrosa's 48 unnumbered files stand apart, unmatched, no episode of One Piece",
+              len(apart) == 1 and piece_key not in apart and str(server.row(next(iter(apart))).get("guid")).startswith("local://"),
+              (apart, [server.row(key).get("title") for key in apart]))
         netflix = server.row(before[next(item["id"] for item in EPISODES if "Whole Cake" in item["id"])])
         netflix_key, netflix_season = netflix.get("grandparentRatingKey"), netflix.get("parentRatingKey")
         check("named: Whole Cake Island 01 is an episode of Netflix Stand Up Specials, as DMM placed it",
               server.row(netflix_key).get("guid") == NETFLIX, server.row(netflix_key).get("title"))
-        # One row of a file each, but Dressrosa's first two: a version on Reverse Mountain's S1E1 and S1E2
-        # (Dressrosa came unnumbered, so its files took S1E1-E48 in file order).
+        # One row of a file each.
         own = [item for item in EPISODES if list(before.values()).count(before[item["id"]]) == 1]
         watched, locked = before[DRESSROSA_WATCHED], before[DRESSROSA_LOCKED]
         server.request("/:/scrobble?key=%s&identifier=com.plexapp.plugins.library" % watched)
@@ -186,18 +192,17 @@ def main():
     work, server = start(bytes_port, "matched")
     try:
         before = server.keys()
-        piece_key = server.row(before[DRESSROSA_WATCHED]).get("grandparentRatingKey")
+        piece_key = server.row(before[REVERSE[0]["id"]]).get("grandparentRatingKey")
         status, _ = server.request("/library/metadata/%s/match?guid=%s&name=%s&year=1999"
                                    % (piece_key, urllib.parse.quote(ONE_PIECE, safe=""), urllib.parse.quote("One Piece")), "PUT")
         listed = matches(server) or {}
         check("matched: a person Fix Matches One Piece; its source lists the match",
-              status == 200 and any("Dressrosa" in release for release in listed), (status, list(listed)))
+              status == 200 and any("Reverse Mountain" in release for release in listed), (status, list(listed)))
         server.feed("POST", "items", {"items": pushed("after")})
         keys = server.keys()
-        stayed = [item for item in EPISODES if "Dressrosa" in item["id"]]
-        wrong = [item["id"].rsplit("/", 1)[1][:40] for item in stayed
+        wrong = [item["id"].rsplit("/", 1)[1][:40] for item in REVERSE
                  if (keys.get(item["id"]), server.row(keys.get(item["id"])).get("grandparentRatingKey")) != (before[item["id"]], piece_key)]
-        check("matched: Dressrosa's files stay under the One Piece the person matched, on their keys", not wrong, wrong[:5])
+        check("matched: Reverse Mountain's files stay under the One Piece the person matched, on their keys", not wrong, wrong[:5])
         check("matched: One Piece keeps the person's match", server.row(piece_key).get("guid") == ONE_PIECE, server.row(piece_key).get("guid"))
     finally:
         server.stop()

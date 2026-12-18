@@ -17,7 +17,7 @@ HTTPS address. rex starts once (step 4), with the flags the later steps need, so
 | A Linux, macOS or Windows host | rex is one binary with no other runtime dependencies. On a phone or TV box, [rex for Android](https://notes.debridmediamanager.com/rex/android/) runs it instead; for sponsors, [zurg+rex](https://notes.debridmediamanager.com/zurg/guides/android/), a Plex server on your phone, also connects a debrid and Usenet library to it |
 | 1 GB of RAM | with 4,062 movies and 656 shows (34,678 episodes) rex used under 500 MB while it started and about 730 MB while the library was browsed; converting video takes more |
 | rex nightly 2026.10.25 or newer | download it ([step 1](#1-get-it)), run the [Docker image](#docker) on Linux, or build it with Rust 1.89 or newer (rustup) |
-| One or more sources | anything that serves the files over HTTP and pushes them to rex's feed: [rex-stremio](https://github.com/debridmediamanager/rex-stremio) for Stremio addons, [zurg](https://zurg.debridmediamanager.com/) nightly 2026.10.27 or newer for a debrid account or Usenet (zurg v1.0.0 has no rex feed), or your own |
+| One or more sources | anything that serves the files over HTTP and pushes them to rex's feed: [rex-stremio](https://github.com/debridmediamanager/rex-stremio) for Stremio addons, [zurg](https://zurg.debridmediamanager.com/) nightly 2026.10.27 or newer for a debrid account or Usenet (the public zurg v1.0.1 has no rex feed), or your own |
 | An HTTPS address | for use outside your LAN, and for app.plex.tv even at home: rex-direct, on by default once claimed (step 7), or a certificate for a hostname you control (a `tailscale cert`, Let's Encrypt) |
 | FFmpeg | optional, for [transcoding](#transcoding) |
 
@@ -81,7 +81,7 @@ one of your own. zurg, for one, does both with nothing but `rex_url` in its `con
 Registering and pushing take no token, so a source may name rex by address or host name.
 They answer only this machine, your home network and Tailscale, so forwarding rex's port for
 rex-direct (step 7), or letting it in over IPv6, does not open them to the internet. A reverse proxy on rex's own machine
-looks local to rex, so block `/rex/` in it. A router that gives outside visitors its own
+looks local to rex, so block `/rex/` in it, or set a [feed token](feed-api.md#who-may-call-it). A router that gives outside visitors its own
 address makes them look local too, which opens the feed to the internet.
 
 `DELETE /rex/sources/<name>` removes a source and everything it pushed from rex, after a
@@ -313,9 +313,14 @@ mobile data with no certificate warning. If the phone fails, the port is not for
 behind CGNAT without IPv6, rex is reached over IPv6 only and the phone's network has none (below),
 or the certificate is still being issued.
 
-Do not put a Cloudflare tunnel in front. Every byte would pass through your host and then
-Cloudflare. Cloudflare also drops the `Range` of a file's first read. rex then serves the
-whole file and every play start pulls all of it from your source.
+Avoid a Cloudflare Tunnel for video. In our proxy test the tunnel dropped the first
+`Range` header, so rex sent the whole file when the player asked for only the first 100 bytes.
+
+With [redirect](#apps-downloading-straight-from-the-source), a player that follows a provider
+link gets the video directly. Conversions and files the source serves itself still go through
+rex and the tunnel. With `redirect-only`, those plays fail instead. In all three modes the
+player still requests posters and library details from rex through the tunnel. rex fetches
+missing poster images from the artwork source and can serve cached copies.
 
 No public IPv4 at home (CGNAT, DS-Lite) but IPv6: rex-direct also points its public name at
 rex's IPv6 address, once DMM has connected to rex there and found the same server (rex nightly
@@ -478,17 +483,28 @@ and `curl.exe` for `curl`. Four things differ:
   rex.exe 2>> rex.log
   ```
 
-  Then, in PowerShell as administrator and with rex in `$HOME\rex`, have it start at logon with no time limit, on battery too:
+  Then, in PowerShell as administrator and with rex in `$HOME\rex`, have Windows run it in the background
+  from startup, logged in or not, with no time limit, on battery too:
 
   ```powershell
-  $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit 0 -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
-  Register-ScheduledTask rex -Action (New-ScheduledTaskAction -Execute "$HOME\rex\run.cmd") -Trigger (New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME) -Settings $settings
+  $boot = New-ScheduledTaskTrigger -AtStartup; $boot.Delay = 'PT1M'
+  $watch = New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 5)
+  $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit 0 -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew
+  $principal = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType S4U
+  Register-ScheduledTask rex -Action (New-ScheduledTaskAction -Execute "$HOME\rex\run.cmd") -Trigger $boot, $watch -Principal $principal -Settings $settings
   Start-ScheduledTask rex
   ```
 
-  It runs while you are logged in. `Stop-Process -Name rex` stops it (`Stop-ScheduledTask` would end only `run.cmd`),
-  and `Stop-Process -Name rex; Start-Sleep 1; Start-ScheduledTask rex` restarts it. Stop it before unpacking a
-  newer build, as Windows will not replace a running `rex.exe`.
+  rex then has no window to close by mistake: an S4U task runs in session 0, a minute after boot, and
+  the repeating trigger starts rex again within 5 minutes if it stops (`IgnoreNew` leaves a running one
+  alone). A logon task instead runs rex in a console window, and closing that window ends rex with
+  0xC000013A until the next logon (measured on two Windows 11 PCs, 2026-12-09; NVIDIA hardware
+  encoding works the same in session 0). As administrator, `Stop-Process -Name rex` stops it
+  (`Stop-ScheduledTask` would end only `run.cmd`), and `Stop-Process -Name rex; Start-Sleep 1; Start-ScheduledTask rex`
+  restarts it. Before unpacking a newer build, which Windows will not do over a running `rex.exe`, or copying
+  `rex.db`, run `Disable-ScheduledTask rex; Stop-Process -Name rex`, and `Enable-ScheduledTask rex; Start-ScheduledTask rex`
+  after, so the repeating trigger does not start rex in between. A task from an older guide that started
+  rex at logon goes first: `Unregister-ScheduledTask rex -Confirm:$false; Stop-Process -Name rex`.
 
   Started rex by hand in PowerShell instead? Its log is then only in that window, with no `rex.log`,
   and no task starts it after a reboot. rex keeps `rex.db` and its claim in the folder it starts in,
@@ -529,12 +545,29 @@ The address you give each source (step 6) and the claim (step 5) are unchanged w
 rex knows only the container's address), rename the server in Plex's Settings (it is named
 after the container's ID), and claim from the Docker host with `curl -X POST "http://localhost:32400/myplex/claim?token=claim-xxxxxxxxxxxx"`:
 a claim addressed to the host's LAN IP reaches rex at the container's own address, and rex
-refuses a `Host` that is not the address it reached. Apps then find rex only once it is claimed, and
+refuses a `Host` that is not the address it reached. Where you cannot run that `curl`, such as on a
+host with only a web page for its apps, put a fresh code in the environment instead, as `REX_CLAIM`:
+an unclaimed rex claims itself with it as it starts, so start rex within five minutes of copying it.
+It sends each code to plex.tv once, whatever the answer, and ignores it once claimed; `docker logs rex`
+says how it went, and a new attempt needs a new code and a restart. Apps then find rex only once it is claimed, and
 rex must still reach the address each source registers. The image carries jellyfin-ffmpeg and, on amd64,
 Intel's OpenCL runtime for HDR, and rex finds them on its own; `devices` hands it the GPU (an
 NVIDIA card needs the NVIDIA container toolkit and `gpus: all` instead; untested). rex saves its state on `docker stop`.
 
 ### Troubleshooting
+
+**Asking for help.** Post a support code, never the log: support threads are public, and a
+log an older build wrote holds tokens. `rex support` sends rex's log and what each source looks
+like from this machine to DMM's support server, with tokens and passwords hidden, and prints
+the code. Run it in rex's folder, where it takes `rex.log`; under systemd or Docker, pipe the
+log in:
+
+```bash
+journalctl --user -u rex -n 20000 | ./rex support --log -
+docker logs rex 2>&1 | docker exec -i rex /rex/rex support --log -
+```
+
+`--save FILE` writes the same redacted bundle to a file instead of sending it.
 
 | Symptom | Cause |
 |---|---|

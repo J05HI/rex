@@ -332,21 +332,27 @@ def main():
                 return False
         check("local hooks restore after restart", wait_for(restored, 15))
         receiver_version(port, (hook, local, shared))
-        before = len(local.records)
+        # The local delivery may finish before the cloud one. Account for both
+        # before a late play can satisfy the wait for pause below.
+        before_cloud, before_local = len(hook.records), len(local.records)
         beat(port, "playing", 10000)
-        check("restored local configuration actually delivers", wait_for(lambda: len(local.records) > before, 15))
+        check("restored local and cloud configurations deliver play",
+              wait_for(lambda: len(local.records) == before_local + 1 and len(hook.records) == before_cloud + 1, 15)
+              and hook.records[-1][1]["event"] == "media.play")
         check("PUT replaces configuration immediately",
               configure(port, "PUT", {"urls": [plextv.hook]}) == (200, {"urls": [plextv.hook]}))
         before_cloud, before_local = len(hook.records), len(local.records)
         beat(port, "paused", 11000)
-        wait_for(lambda: len(hook.records) > before_cloud, 15)
-        check("replaced local URL receives no further event", len(local.records) == before_local)
+        check("only the cloud hook receives pause after local replacement",
+              wait_for(lambda: len(hook.records) == before_cloud + 1, 15)
+              and hook.records[-1][1]["event"] == "media.pause" and len(local.records) == before_local)
         check("DELETE clears the local list", configure(port, "DELETE") == (200, {"urls": []}))
         before_cloud = len(hook.records)
         hook.image = b"not an image"
         beat(port, "playing", 12000)
         check("cloud hook survives local deletion and missing thumbnail",
-              wait_for(lambda: len(hook.records) == before_cloud + 1, 15) and not hook.thumbs[-1])
+              wait_for(lambda: len(hook.records) == before_cloud + 1, 15)
+              and hook.records[-1][1]["event"] == "media.resume" and not hook.thumbs[-1])
         check("local-only list can be installed without a cloud overlap",
               configure(port, "PUT", {"urls": [local_url]}) == (200, {"urls": [local_url]}))
         proc.send_signal(signal.SIGTERM)

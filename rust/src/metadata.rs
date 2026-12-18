@@ -341,7 +341,86 @@ const PEOPLE: [&str; 4] = ["Role", "Director", "Writer", "Producer"];
 
 /// The `_described` a row described from all of these carries (`agent_fields`); a row without
 /// it was described before they were kept, and `feed::describe_again` reads them back for it.
-pub const DESCRIBED: i64 = 2;
+pub const DESCRIBED: i64 = 4;
+
+/// What a start fetches for rows an older `DESCRIBED` left without it, as its log names it: say
+/// what the new one adds when raising `DESCRIBED`.
+pub const DESCRIBED_ADDS: &str = "slugs (Plex's own, which the apps look a title's cast up by)";
+
+/// The rating fields `ratings` sets; `feed::describe_again` drops one the agent no longer gives.
+pub const RATINGS: [&str; 5] = ["rating", "ratingImage", "audienceRating", "audienceRatingImage", "Rating"];
+
+/// The lock a person's edit of a rating field sets (`audienceRating.locked=1` locks
+/// `audienceRating`), an image going with its score; the `Rating` list has none.
+pub fn rating_lock(field: &str) -> Option<&'static str> {
+    match field {
+        "rating" | "ratingImage" => Some("rating"),
+        "audienceRating" | "audienceRatingImage" => Some("audienceRating"),
+        _ => None,
+    }
+}
+
+/// `ratings` onto a row: each field set or, when the agent gives none, dropped, unless a person
+/// locked it. Whether anything changed.
+pub fn put_ratings(row: &mut Map<String, Value>, ratings: [(&'static str, Option<Value>); 5], locked: impl Fn(&Map<String, Value>, &str) -> bool) -> bool {
+    let mut changed = false;
+    for (field, value) in ratings {
+        if rating_lock(field).is_some_and(|lock| locked(row, lock)) {
+            continue;
+        }
+        changed |= match value {
+            Some(value) if row.get(field) == Some(&value) => false,
+            Some(value) => {
+                row.insert(field.to_string(), value);
+                true
+            }
+            None => row.shift_remove(field).is_some(),
+        };
+    }
+    changed
+}
+
+/// A title's ratings as a real PMS shows them from its agent's answer (plexlab's Firefly, The Train
+/// Job and Big Buck Bunny, `agent_description_s1434.json`; 25 films, 12 shows and 12 episodes of a
+/// 1.43.5 PMS against the agent, 2026-11-19): a film's as the agent gives them, Rotten Tomatoes'
+/// critic and audience scores; a show's and an episode's audience score is its TMDB one, with no
+/// critic score, and none when TMDB gives none. A film's `rating` only beside its `ratingImage`:
+/// the agent gives Tears of Steel `rating` 6 with no image, and plexlab shows none
+/// (`ratings_s1434.json`). Every value to one decimal (Firefly's TMDB 8.348 was plexlab's 8.3,
+/// 8.351 its 8.4; a value exactly halfway is unmeasured).
+// shortcut: a movie library's `ratingsSource` imdb or themoviedb is not measured; the default (Rotten Tomatoes) is answered.
+pub fn ratings(title: &Value, kind: &str) -> [(&'static str, Option<Value>); 5] {
+    let round = |value: &Value| value.as_f64().and_then(|value| format!("{value:.1}").parse::<f64>().ok()).map(Value::from);
+    let list: Vec<Value> = title.get("Rating").and_then(Value::as_array).into_iter().flatten()
+        .filter_map(|entry| {
+            let mut entry = entry.as_object()?.clone();
+            let value = round(entry.get("value")?)?;
+            entry.insert("value".to_string(), value);
+            Some(Value::Object(entry))
+        })
+        .collect();
+    let (rating, image, audience, audience_image) = if kind == "movie" {
+        let image = said(title, "ratingImage").cloned();
+        (said(title, "rating").filter(|_| image.is_some()).and_then(round), image,
+         said(title, "audienceRating").and_then(round), said(title, "audienceRatingImage").cloned())
+    } else {
+        let tmdb = list.iter().find(|entry| entry["image"].as_str().is_some_and(|image| image.starts_with("themoviedb://")));
+        (None, None, tmdb.map(|entry| entry["value"].clone()), tmdb.map(|entry| entry["image"].clone()))
+    };
+    let list = Some(Value::Array(list)).filter(|list| list.as_array().is_some_and(|list| !list.is_empty()));
+    [("rating", rating), ("ratingImage", image), ("audienceRating", audience), ("audienceRatingImage", audience_image), ("Rating", list)]
+}
+
+/// A theme's url without its signature. Since 2026-12-10 Plex serves a theme only at the url its
+/// agent signed for the day (`?verify=<a day's second>-<hmac>`), a 403 at any other, the older
+/// `<tvdb id>.mp3` included: kept whole it would be dead within days, and a new artwork, its path
+/// and `updatedAt` moved, at every answer. `PlexMeta::theme` asks for a signed one when it is read.
+pub(crate) fn unsigned(theme: &Value) -> Value {
+    match theme.as_str().and_then(|url| url.split_once("?verify=")) {
+        Some((url, _)) => Value::from(url),
+        None => theme.clone(),
+    }
+}
 
 /// What Plex's agent says of a title beside its name, summary and artwork, which rex dropped until
 /// 2026-11-04: a film's and a show's theme music, clear logo and square art (served at the row's
@@ -353,16 +432,20 @@ pub fn agent_fields(title: &Value, kind: &str) -> Vec<(&'static str, Option<Valu
     let mut fields = Vec::new();
     if kind != "episode" {
         fields.extend([
-            ("_theme_url", said(title, "theme").cloned()),
+            ("_theme_url", said(title, "theme").map(unsigned)),
             ("_clearLogo_url", image(title, "clearLogo")),
             ("_squareArt_url", image(title, "backgroundSquare")),
             ("originalTitle", said(title, "originalTitle").cloned()),
+            // The agent's, never one made of the title: Plex for Apple TV draws a film's cast from its
+            // slug, and The Fountain (2006) as `the-fountain` showed the 1934 film's (2026-11-29).
+            ("slug", said(title, "slug").cloned()),
         ]);
     }
     let people: &[&'static str] = if kind == "show" { &["Network", "Role"] } else { &PEOPLE };
     for field in people {
         fields.push((*field, tags(title, field, usize::MAX).map(Value::from)));
     }
+    fields.extend(ratings(title, kind));
     fields
 }
 
@@ -430,7 +513,7 @@ pub fn describe(
     if let Some(year) = year_of(title) {
         put(row, "year", year);
     }
-    for field in ["originallyAvailableAt", "tagline", "contentRating", "studio", "audienceRating"] {
+    for field in ["originallyAvailableAt", "tagline", "contentRating", "studio"] {
         if let Some(value) = said(title, field) {
             put(row, field, value.clone());
         }
@@ -478,8 +561,10 @@ pub fn describe(
             put(row, hint, value.unwrap_or(Value::Null));
         }
     }
-    for field in PEOPLE {
-        row.shift_remove(field);
+    // An episode's ratings are its own (below), never its show's: rex once showed every episode
+    // its show's score under a TMDB badge.
+    for field in PEOPLE.iter().chain(&RATINGS) {
+        row.shift_remove(*field);
     }
     // A show Fix Matched is described onto its own row, which takes them as a built show does.
     if row.get("type").and_then(Value::as_str) == Some("show") {
@@ -604,6 +689,11 @@ mod tests {
         assert_eq!(movie["_described"], DESCRIBED);
         let mut serbian = json!({"title": "A Serbian Film", "originalTitle": "Srpski film", "Role": (0..25).map(|n| json!({"tag": format!("Actor {n}"), "id": format!("{n:024}")})).collect::<Vec<_>>()});
         describe(&mut movie, &serbian, None, None, false, None);
+        assert!(!movie.contains_key("slug"), "no slug of the agent's: the title's is made where the row is built");
+        let fountain = json!({"title": "The Fountain", "year": 2006, "slug": "the-fountain-2006"});
+        let mut film = Map::new();
+        describe(&mut film, &fountain, None, None, false, None);
+        assert_eq!(film["slug"], "the-fountain-2006");
         assert_eq!((movie["originalTitle"].as_str(), movie["Role"].as_array().map(Vec::len)), (Some("Srpski film"), Some(25)));
         // Described again as a title that says none of it: nothing of the first lingers.
         serbian = json!({"title": "Other"});
@@ -619,6 +709,7 @@ mod tests {
         assert_eq!(leaf["_show_theme"], "https://tvthemes.plexapp.com/78874.mp3");
         assert!(leaf["_show_clearLogo"].as_str().unwrap().ends_with(".png"));
         assert_eq!(leaf["_show_Network"], json!([{"tag": "FOX"}]));
+        assert_eq!(leaf["_show_slug"], "firefly");
         // plexlab shows Firefly's 112, The Train Job its own 24, its director, writers and producers.
         assert_eq!(leaf["_show_Role"].as_array().unwrap().len(), 112);
         assert_eq!(leaf["_show_Role"][0], json!({"tag": "Nathan Fillion", "tagKey": "5d7768286f4521001ea9945c", "role": "Mal Reynolds",
@@ -631,7 +722,7 @@ mod tests {
         let rows = crate::hierarchy::build(vec![Value::Object(leaf)]);
         let built = rows.iter().find(|row| row["type"] == "show").unwrap();
         assert_eq!((built["_theme_url"].as_str(), built["Role"].as_array().map(Vec::len)), (Some("https://tvthemes.plexapp.com/78874.mp3"), Some(112)));
-        assert_eq!(built["Network"], json!([{"tag": "FOX"}]));
+        assert_eq!((&built["Network"], &built["slug"]), (&json!([{"tag": "FOX"}]), &json!("firefly")));
         assert_eq!(built["_described"], DESCRIBED);
         assert!(!built.as_object().unwrap().keys().any(|key| key.starts_with("_show_")));
         let ep = rows.iter().find(|row| row["type"] == "episode").unwrap();

@@ -74,6 +74,10 @@ pub(super) struct Item {
     /// The `extraType` of a file its source pushed as an extra (`kind: "extra"`,
     /// `scan::pushed_extra_type`): a clip of its release's title, never an episode or a film.
     extra: Option<i64>,
+    extra_for: Option<(String, ExternalIds)>,
+    /// The item as pushed, for an `extra_for` extra: held while its title is not here, it is
+    /// applied again from this when the title arrives (`attach_waiting_extras`).
+    raw: Option<Value>,
     /// The source says nothing places the file (`kind: "unplaced"`): a title it placed the file
     /// as before is taken back, where an absent `kind` leaves it.
     unplaced: bool,
@@ -294,7 +298,22 @@ fn probed_size(value: &Value) -> Option<u64> {
 
 impl Item {
     fn parse(source: &Source, value: &Value) -> Result<Self, (String, String)> {
-        let text = |key: &str| value.get(key).and_then(Value::as_str).map(str::trim).filter(|v| !v.is_empty()).map(str::to_string);
+        // A channel played from the library has no bytes of its own to probe: what clients are
+        // told it is, is what rex converts every programme to (`livetv::scheduled_probe`). A
+        // source's own `media_info` is replaced, since it cannot describe that.
+        let owned;
+        let value = if super::livetv::pushes_schedule(value) && value.get("path").and_then(Value::as_str).is_some_and(|path| path.to_ascii_lowercase().ends_with(".m3u8")) {
+            let mut copy = value.clone();
+            copy["media_info"] = super::livetv::scheduled_probe();
+            if let Some(object) = copy.as_object_mut() {
+                object.shift_remove("probe");
+            }
+            owned = copy;
+            &owned
+        } else {
+            value
+        };
+        let text =|key: &str| value.get(key).and_then(Value::as_str).map(str::trim).filter(|v| !v.is_empty()).map(str::to_string);
         let id = text("id").ok_or_else(|| (String::new(), "no id".to_string()))?;
         let refuse = |reason: &str| (id.clone(), reason.to_string());
         let path = text("path").map(|path| path.trim_matches('/').to_string()).filter(|path| !path.is_empty()).ok_or_else(|| refuse("no path"))?;
@@ -358,6 +377,16 @@ impl Item {
             // exchanges for Plex's episode (`identify::plex_episode`).
             if let (true, Some(id)) = (kind == "episode", number("tmdb_episode", 1)) {
                 placed.insert("tmdb_episode".to_string(), json!(id));
+            }
+            // The same episode's TVDB and IMDb ids, where its source knows them: Plex's agent lists
+            // only those for some shows' episodes (Animaniacs S1E2 on, rex-fun 2026-10-23), and
+            // where Plex's order is not TMDB's the TMDB numbers name another episode of Plex's
+            // (`identify::plex_episode_by`).
+            if let (true, Some(id)) = (kind == "episode", number("tvdb_episode", 1)) {
+                placed.insert("tvdb_episode".to_string(), json!(id));
+            }
+            if let (true, Some(id)) = (kind == "episode", text("imdb_episode").filter(|id| id.starts_with("tt"))) {
+                placed.insert("imdb_episode".to_string(), json!(id));
             }
             Value::Object(placed)
         });
@@ -439,6 +468,14 @@ impl Item {
             Some(Value::Object(loudness)) if track => Some(super::music::loudness_fields(loudness).map_err(|reason| refuse(&reason))?),
             Some(_) => return Err(refuse("loudness must be an object, on a track")),
         };
+        let extra_for = value.get("extra_for").map(|parent| {
+            let kind = parent.get("kind").and_then(Value::as_str).filter(|kind| matches!(*kind, "movie" | "show"));
+            let ids = external_ids(&parent["ids"]);
+            match kind {
+                Some(kind) if !ids.is_empty() && text("kind").as_deref() == Some("extra") => Ok((kind.to_string(), ids)),
+                _ => Err(refuse("extra_for needs a movie or show kind and external ids on an extra")),
+            }
+        }).transpose()?;
         Ok(Self {
             loudness,
             lyrics,
@@ -451,6 +488,8 @@ impl Item {
             edition,
             display,
             extra: (text("kind").as_deref() == Some("extra")).then(|| super::scan::pushed_extra_type(text("extra_type").as_deref())),
+            raw: extra_for.is_some().then(|| value.clone()),
+            extra_for,
             unplaced: text("kind").as_deref() == Some("unplaced"),
             kept: None,
             library: value.get("library").map(string_value).filter(|v| !v.is_empty() && v != "null"),
@@ -519,6 +558,30 @@ impl Item {
     /// The `kind` its source placed it as, if any.
     pub(super) fn kind(&self) -> Option<&str> {
         self.placed.as_ref()?.get("kind")?.as_str()
+    }
+
+    /// An episode its source names a show for but places on no episode of it: no numbers, no TMDB
+    /// episode id and no part. On fun (2026-12-17) DMM placed three releases as shows and left some of
+    /// their files unnumbered -- The Animals of Farthing Wood's DVD streams (`VTS_01_0.VOB.mpg`),
+    /// the 1939 Buck Rogers serial inside the 1979 show's pack, Futurama's Polish season 6 -- and
+    /// zurg pushed each as an episode of that show: numbered in file order under it, every one
+    /// became a version of a real episode, or an "Episode N" beside them. Nothing says which
+    /// episode such a file is, so it is taken as `kind: "unplaced"` is: shown unmatched, apart.
+    fn unnumbered_episode(&self) -> bool {
+        self.kind() == Some("episode")
+            && self.part.is_none()
+            && super::scan::placed_numbers(self.placed.as_ref()).is_none()
+            && super::scan::placed_episode_guids(self.placed.as_ref()).is_empty()
+            && ["imdb", "tmdb", "tvdb"].iter().any(|field| self.ids.get(*field).is_some_and(|id| !string_value(id).is_empty()))
+    }
+
+    /// Taken as `kind: "unplaced"`: nothing names it any more.
+    fn take_back(&mut self) {
+        self.unplaced = true;
+        self.placed = None;
+        self.ids.clear();
+        self.imdb = None;
+        self.tmdb = None;
     }
 
     /// Whether anything names it in `library` (`scan::identified_by`): a placement with ids, or a
@@ -597,6 +660,29 @@ pub(super) fn lock(shared: &SharedRuntime) -> std::sync::MutexGuard<'_, Runtime>
     shared.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
+/// `REX_FEED_TOKEN`: what a source must send as `Authorization: Bearer` besides being on a private
+/// network. None needed by default. For a host where the peer's address says nothing: behind a
+/// reverse proxy or Docker Swarm's ingress every visitor from the internet has a private one.
+pub(super) fn feed_token() -> Option<&'static str> {
+    static TOKEN: LazyLock<Option<String>> = LazyLock::new(|| {
+        std::env::var("REX_FEED_TOKEN").ok().map(|token| token.trim().to_string()).filter(|token| !token.is_empty())
+    });
+    TOKEN.as_deref()
+}
+
+/// Whether `request` carries the feed token, when one is set. Compared whole, so how long the
+/// refusal takes says nothing of how much of a guess was right.
+pub(super) fn feed_token_given(request: &Request) -> bool {
+    let Some(token) = feed_token() else { return true };
+    let given = request
+        .headers
+        .get("authorization")
+        .and_then(|value| value.split_once(' '))
+        .filter(|(scheme, _)| scheme.eq_ignore_ascii_case("bearer"))
+        .map_or("", |(_, given)| given.trim());
+    given.len() == token.len() && given.bytes().zip(token.bytes()).fold(0, |differ, (a, b)| differ | (a ^ b)) == 0
+}
+
 fn listing(listed: Vec<(String, Option<String>, Option<String>, bool)>) -> Value {
     let items: Vec<Value> = listed
         .into_iter()
@@ -617,6 +703,10 @@ pub(super) fn handle(shared: &SharedRuntime, request: &Request, path: &str) -> R
     // Keep direct callers behind the same boundary as the socket dispatcher.
     if CONNECTION.with(std::cell::Cell::get).is_some_and(|(peer, _)| !source_peer(peer)) {
         return lock(shared).route(request);
+    }
+    if !feed_token_given(request) {
+        warning!("{} {} -- without this rex's REX_FEED_TOKEN", request.method, logged_path(path));
+        return answer(401, json!({"error": "this rex wants its REX_FEED_TOKEN as Authorization: Bearer <it>"}));
     }
     if let Some(rest) = path.strip_prefix("/rex/sources") {
         return sources(shared, request, rest.trim_matches('/'));
@@ -645,6 +735,21 @@ pub(super) fn handle(shared: &SharedRuntime, request: &Request, path: &str) -> R
         }
         ("GET" | "HEAD", "held") => answer(200, lock(shared).feed_held_listing(&source)),
         ("GET" | "HEAD", "matches") => answer(200, lock(shared).feed_matches(&source)),
+        // What the library holds, for a source that schedules from it (`extension_library.rs`).
+        ("GET" | "HEAD", "library") => lock(shared).library_read(&|_| true, &split_target(&request.target).1),
+        ("PUT", "collections") if source.record["curation"] != json!(true) =>
+            answer(403, json!({"error": "this source must register with curation: true"})),
+        ("PUT", "collections") => match body().and_then(|body| curated_lists(&body).map_err(|error| answer(400, json!({"error": error})))) {
+            Ok(lists) => {
+                let mut guard = lock(shared);
+                let changed = guard.curate(&source.name, &lists);
+                let snapshot = guard.flush_state();
+                drop(guard);
+                write_or_log(snapshot);
+                answer(200, json!({"titles": changed}))
+            }
+            Err(response) => response,
+        },
         ("POST", "items") => match body() {
             Ok(body) => match body.get("items").and_then(Value::as_array) {
                 Some(items) => answer(200, Value::Object(upsert(shared, &source, items, None, false).to_json())),
@@ -667,11 +772,67 @@ pub(super) fn handle(shared: &SharedRuntime, request: &Request, path: &str) -> R
             Ok(body) => snapshot(shared, &source, &body, &mut sessions),
             Err(response) => response,
         },
-        (_, "items" | "snapshot" | "held" | "matches") => answer(405, json!({"error": "method not allowed"})),
+        (_, "items" | "snapshot" | "held" | "matches" | "collections" | "library") => answer(405, json!({"error": "method not allowed"})),
         _ => answer(404, json!({"error": "no such feed endpoint"})),
     };
     drop(sessions);
     response
+}
+
+type ExternalIds = Vec<String>;
+type CuratedList = (String, Vec<(String, ExternalIds)>);
+
+fn external_ids(values: &Value) -> ExternalIds {
+    ["imdb", "tmdb", "tvdb"].into_iter().filter_map(|kind| {
+        let id = string_value(values.get(kind)?);
+        let number = if kind == "imdb" { id.strip_prefix("tt")? } else { id.as_str() };
+        (!number.is_empty() && number.len() <= 16 && number.bytes().all(|byte| byte.is_ascii_digit()))
+            .then(|| format!("{kind}://{id}"))
+    }).collect()
+}
+
+fn curated_lists(body: &Value) -> Result<Vec<CuratedList>, String> {
+    let lists = body.get("collections").and_then(Value::as_array).ok_or("expected {\"collections\": [...]}")?;
+    if lists.len() > 100 { return Err("at most 100 collections per source".into()); }
+    let mut names = HashSet::new();
+    let mut count = 0;
+    lists.iter().map(|list| {
+        let name = list.get("title").and_then(Value::as_str).map(str::trim).filter(|title| !title.is_empty() && title.len() <= 180)
+            .ok_or("give each collection a title of 1–180 bytes")?;
+        if !names.insert(name.to_lowercase()) { return Err(format!("collection {name:?} is listed twice")); }
+        let items = list.get("items").and_then(Value::as_array).ok_or("give each collection an items array")?;
+        count += items.len();
+        if count > 10_000 { return Err("at most 10000 entries per source".into()); }
+        let items = items.iter().map(|item| {
+            let kind = item.get("kind").and_then(Value::as_str).filter(|kind| matches!(*kind, "movie" | "show"))
+                .ok_or("collection items must have kind movie or show")?;
+            let ids = external_ids(&item["ids"]);
+            if ids.is_empty() { return Err("collection items must have an IMDb, TMDB or TVDB id".into()); }
+            Ok((kind.to_string(), ids))
+        }).collect::<Result<Vec<_>, String>>()?;
+        Ok((name.into(), items))
+    }).collect()
+}
+
+/// What a person can change on a collection a curation made: its title, its prefs and the fields
+/// it is answered with. Kept when it is made (`_curationMade`); an emptied one that still matches
+/// is the source's to delete (`drop_emptied_curations`), one that does not was edited.
+fn curation_fingerprint(collection: &Collection) -> Value {
+    let prefs: BTreeMap<&String, &String> = collection.prefs.iter().collect();
+    let fields: BTreeMap<&String, &Value> = collection.extra.iter()
+        .filter(|(name, _)| !name.starts_with('_') && !matches!(name.as_str(), "updatedAt" | "addedAt" | "guid"))
+        .collect();
+    json!({"title": collection.title, "prefs": prefs, "fields": fields})
+}
+
+fn row_external_ids(row: &Value) -> ExternalIds {
+    let mut ids = external_ids(&row["_ids"]);
+    ids.extend(row.get("Guid").and_then(Value::as_array).into_iter().flatten()
+        .filter_map(|guid| guid.get("id").and_then(Value::as_str).map(str::to_string)));
+    if let Some(identity) = row.get("_identity").and_then(Value::as_str).filter(|id| id.starts_with("tmdb:") || id.starts_with("imdb:")) {
+        ids.push(identity.replacen(':', "://", 1));
+    }
+    ids
 }
 
 /// A feed or sources path as the log shows it: a delete's confirmation code is a credential
@@ -727,8 +888,25 @@ fn sources(shared: &SharedRuntime, request: &Request, name: &str) -> Response {
                 public["unreachable"] = json!(error);
             }
             let mut guard = lock(shared);
+            for other in guard.sources.iter().filter(|other| other.name != name && source.shares_byte_endpoint(other)) {
+                let mut names = [name, other.name.as_str()];
+                names.sort_unstable();
+                let [a, b] = names;
+                if first_time(format!("shared source URL: {a} {b}")) {
+                    warning!("SOURCES {a} and {b} share a byte URL. See GET /rex/sources for their registrations. If one was renamed, check which name still pushes before removing the old source. Both names keep their items.");
+                }
+            }
             let changed = guard.sources.iter().find(|known| known.name == name).map(|known| &known.record) != Some(&source.record);
             let declared = source.clone();
+            let uncurated = guard.sources.iter().any(|known| known.name == name && known.record["curation"] == json!(true))
+                && source.record["curation"] != json!(true);
+            if uncurated {
+                // It sends no collections any more (an addon's update without `collections()`), and
+                // could not clear them itself: the collections endpoint is a curating source's.
+                info!("SOURCES {name} no longer curates: its collection membership is removed");
+                guard.curate(name, &[]);
+                guard.curated.remove(name);
+            }
             if changed {
                 info!("SOURCES {name} registered at {}", public["url"].as_str().unwrap_or_default());
                 guard.invalidate_source_analysis(name);
@@ -987,7 +1165,11 @@ fn upsert(shared: &SharedRuntime, source: &Source, values: &[Value], mut seen: O
         let mut batch_files: HashMap<String, String> = HashMap::new();
         for mut item in items {
             // A `kind` the source sent says which it is (`feed_library`); no name guesses.
-            let Some(library) = guard.feed_library(&item) else {
+            // An extra for another source's title goes where that title is (`add_clip_to`): the
+            // library its own path picks only stands in, and a rex of show libraries alone has
+            // no film library for it to pick.
+            let library = guard.feed_library(&item).or_else(|| item.extra_for.as_ref().and_then(|_| guard.first_playable_library()));
+            let Some(library) = library else {
                 counts.rejected.push(json!({"id": item.id, "reason": format!("no movie or show library holds {}", item.file)}));
                 continue;
             };
@@ -997,6 +1179,18 @@ fn upsert(shared: &SharedRuntime, source: &Source, values: &[Value], mut seen: O
             let mut existing = rows.get(&item.id).map(|key| (key.clone(), false)).or_else(|| {
                 legacy.get(&item.file).map(|key| (key.clone(), true))
             });
+            // An episode of a show its source numbers nothing for is no episode of it
+            // (`unnumbered_episode`): a version it is of an episode row leaves, and it is shown
+            // unmatched in its release's file order, as the unplaced are. A film row it reaches
+            // stays the film (`test_feed_kind_change.py`), and a person's match keeps its row.
+            if library.kind == "show" && item.unnumbered_episode() {
+                let episode_or_none = existing.as_ref().is_none_or(|(key, _)| {
+                    guard.catalog.get(key).is_some_and(|row| row.get("type").and_then(Value::as_str) == Some("episode") && !guard.matched_by_hand(row))
+                });
+                if episode_or_none {
+                    item.take_back();
+                }
+            }
             // Sent by its digest alone: applied only where rex needs no probe, else asked for
             // whole. A snapshot sent every file's probe every six hours for rows that already had
             // it: 41,549 items, about 400 MB, all but 2% unchanged (the production server, 2026-10-24).
@@ -1005,7 +1199,8 @@ fn upsert(shared: &SharedRuntime, source: &Source, values: &[Value], mut seen: O
                 let kept = existing.as_ref().is_some_and(|(key, legacy)| {
                     !legacy && guard.catalog.get(key).is_some_and(|row| {
                         let (same, splits) = probe_kept(row, &source.name, &item, probe, &library.kind);
-                        same && (!(splits || guard.version_strays(row, &item, &library)) || guard.matched_by_hand(row))
+                        same && (!(splits || guard.version_strays(row, &item, &library) || guard.version_retitled(row, &item, &library.kind))
+                            || guard.matched_by_hand(row))
                     })
                 });
                 if !kept && !retry {
@@ -1077,7 +1272,10 @@ fn upsert(shared: &SharedRuntime, source: &Source, values: &[Value], mut seen: O
             // library of its own now holds while the row's other releases stay (`version_strays`).
             if let (Some((key, _)), false, true) = (&existing, retry, item.media_info.is_some()) {
                 let leaves = guard.catalog.get(key).is_some_and(|row| {
-                    (version_leaves(row, &source.name, &item, &library.kind) || guard.version_strays(row, &item, &library)) && !guard.matched_by_hand(row)
+                    (version_leaves(row, &source.name, &item, &library.kind)
+                        || guard.version_strays(row, &item, &library)
+                        || guard.version_retitled(row, &item, &library.kind))
+                        && !guard.matched_by_hand(row)
                 });
                 if leaves && guard.drop_version(key, &source.name, &item.id) {
                     guard.dirty = true;
@@ -1117,7 +1315,13 @@ fn upsert(shared: &SharedRuntime, source: &Source, values: &[Value], mut seen: O
                     // names itself that the row is not under is somewhere else too, whatever its
                     // numbers: it moves there, and the show it leaves keeps its title.
                     let elsewhere = row.is_some_and(|row| on_another_show(row, &source.name, &item, &library.kind));
-                    let replaced = elsewhere || item.placed.is_some() && row.is_some_and(|row| version_placed(row, 0) != item.placed.as_ref());
+                    // Placed by a TMDB episode id that is not the row's own: the row sits on another episode
+                    // of Plex's than the one its source placed it on, and a push of the same placement
+                    // changed nothing (`elsewhere_than_placed`).
+                    let misplaced = row.is_some_and(|row| elsewhere_than_placed(row, &item));
+                    let replaced = elsewhere
+                        || misplaced
+                        || item.placed.is_some() && row.is_some_and(|row| version_placed(row, 0) != item.placed.as_ref());
                     let by_hand = row.is_some_and(|row| guard.matched_by_hand(row));
                     let several = row.is_some_and(|row| versions(row).len() > 1);
                     let refresh_title = !by_hand && !elsewhere && row.is_some_and(|row| {
@@ -1142,7 +1346,9 @@ fn upsert(shared: &SharedRuntime, source: &Source, values: &[Value], mut seen: O
                     // A clip is its parent's: no library, so never "moved", and no title of its own.
                     let reidentify = !relocate
                         && !row.is_some_and(|row| by_hand || row.get("type").and_then(Value::as_str) == Some("clip"))
-                        && (!several || row.is_some_and(|row| unmatched_alike(row) && version_placed(row, 0) == item.placed.as_ref()))
+                        && (!several
+                            || row.is_some_and(|row| unmatched_alike(row) && version_placed(row, 0) == item.placed.as_ref())
+                            || misplaced)
                         && (moved
                             || replaced
                             // Placed, but Plex's agent had no row for its numbers when it came
@@ -1154,11 +1360,17 @@ fn upsert(shared: &SharedRuntime, source: &Source, values: &[Value], mut seen: O
                             || named
                                 && item.identifiable(&library.kind)
                                 && (retry
-                                    || match (&item.imdb, &item.tmdb) {
-                                        (Some(imdb), _) => unnamed || had.get("imdb").map(string_value).as_deref() != Some(imdb.as_str()),
-                                        (None, Some(tmdb)) => unnamed || had.get("tmdb").map(string_value).as_deref() != Some(tmdb.as_str()),
-                                        _ => false,
-                                    }));
+                                    // Every id the push brings, not its IMDb id alone: zurg pushes an id
+                                    // set by hand at once as the IMDb id alone, and DMM's placement of it
+                                    // (IMDb and TMDB) minutes later. Compared by the IMDb id, the second
+                                    // matched the first and was never asked about, so a film whose first
+                                    // push named nothing kept its old title for good (fun's Baws End of
+                                    // Evangelion, still The Dark Horse, 2026-12-17).
+                                    || (item.imdb.is_some() || item.tmdb.is_some())
+                                        && (unnamed
+                                            || [("imdb", &item.imdb), ("tmdb", &item.tmdb)].into_iter().any(|(field, id)| {
+                                                id.as_ref().is_some_and(|id| had.get(field).map(string_value).as_deref() != Some(id.as_str()))
+                                            }))));
                     // Nothing numbered it: it keeps the numbers it has, and is identified on them
                     // (a row is renumbered by its source alone).
                     if super::scan::placed_numbers(item.placed.as_ref()).is_none() {
@@ -1182,10 +1394,14 @@ fn upsert(shared: &SharedRuntime, source: &Source, values: &[Value], mut seen: O
     }
 
     // -- off the lock: identification, once per release ---------------------------------
-    let mut groups: BTreeMap<(String, String), Vec<usize>> = BTreeMap::new();
+    // Files nothing places (`unplaced`, or `unnumbered_episode`) are named apart from their release's
+    // placed ones: named together, the release took its first file's answer, and One Pace's Specials,
+    // three unnumbered files beside Whole Cake Island 01 placed on Netflix Stand Up Specials' S1E1,
+    // left that episode unmatched with them.
+    let mut groups: BTreeMap<(String, String, bool), Vec<usize>> = BTreeMap::new();
     for (index, (item, library, plan)) in plans.iter().enumerate() {
         if matches!(plan, Plan::Show | Plan::Row { reidentify: true, .. } | Plan::Row { refresh_title: true, .. }) {
-            groups.entry((library.key.clone(), item.release.clone())).or_default().push(index);
+            groups.entry((library.key.clone(), item.release.clone(), item.unplaced)).or_default().push(index);
         }
     }
     let mut arrivals: HashMap<usize, Arrival> = HashMap::new();
@@ -1340,7 +1556,30 @@ fn upsert(shared: &SharedRuntime, source: &Source, values: &[Value], mut seen: O
     }
     // After the new rows: a release's extras arrive with its feature, in one push or a snapshot.
     for (item, library, extra_type) in extras {
-        match guard.add_clip(&library, &item.arrival(&source.name), extra_type) {
+        let arrival = item.arrival(&source.name);
+        let added = if let Some((kind, ids)) = &item.extra_for {
+            let Some(parent) = guard.extra_parent(kind, ids) else {
+                // Its title is not here yet: held, and attached when it arrives
+                // (`attach_waiting_extras`), not dropped as if nothing had changed.
+                let held = held_key(&source.name, &item.id);
+                let since = guard.feed_held.get(&held).and_then(|old| old.get("since")).and_then(Value::as_i64).unwrap_or_else(now);
+                let mut record = item.held(since);
+                record["waiting"] = json!("extra_for");
+                record["_item"] = item.raw.clone().unwrap_or(Value::Null);
+                if guard.feed_held.get(&held) != Some(&record) {
+                    info!("FEED {} held {}: its title ({kind} {}) is not in the library", source.name, item.id, ids.join(", "));
+                    guard.hold(held, record);
+                    guard.dirty = true;
+                }
+                counts.held += 1;
+                continue;
+            };
+            guard.add_clip_to(&library, &arrival, extra_type, &parent,
+                item.display.as_ref().and_then(|display| display.get("title")).and_then(Value::as_str))
+        } else {
+            guard.add_clip(&library, &arrival, extra_type)
+        };
+        match added {
             Some(key) => {
                 counts.created += 1;
                 touched.insert(key);
@@ -1400,13 +1639,29 @@ fn upsert(shared: &SharedRuntime, source: &Source, values: &[Value], mut seen: O
         counts.unchanged,
         counts.rejected.len()
     );
+    // Titles new here, or changed, join the collections curated lists name them in, and take the
+    // extras held for them, now rather than at those sources' next sync.
+    guard.curate_arrivals(&touched);
+    let waiting = guard.waiting_extras(&touched);
     let snapshot = guard.flush_state();
     drop(guard);
     write_or_log(snapshot);
+    attach_waiting_extras(shared, waiting);
     if !touched.is_empty() {
         super::analysis::schedule_for_sources(shared, &touched.into_iter().collect::<Vec<_>>());
     }
     counts
+}
+
+/// The held extras `waiting_extras` found a title for, pushed again by the source that sent them.
+fn attach_waiting_extras(shared: &SharedRuntime, waiting: Vec<(Source, Value)>) {
+    let mut by_source: BTreeMap<String, (Source, Vec<Value>)> = BTreeMap::new();
+    for (source, item) in waiting {
+        by_source.entry(source.name.clone()).or_insert_with(|| (source, Vec::new())).1.push(item);
+    }
+    for (_, (source, items)) in by_source {
+        upsert(shared, &source, &items, None, false);
+    }
 }
 
 /// Each item's sidecar subtitles on its own Part. Which texts a push needs is read under the
@@ -1639,7 +1894,9 @@ pub(super) const DESCRIBE_BATCH: usize = 50;
 /// films with a clear logo, and served none, and six of each one's people (2026-11-04). A film or
 /// show by the ids its source placed it with, checked against the guid it has; an episode by its
 /// own guid among its season's episodes. What a person picked, uploaded or locked stays, and a
-/// row matched by hand is left to its match. Each row is marked once, given anything or not, in
+/// row matched by hand takes only its ratings, a film or show asking Plex's agent by its own ids
+/// (no answer was kept for a title picked from a search), and is marked only once given them.
+/// Every other row is marked once, given anything or not, in
 /// batches of `batch` with the lock let go between them, each batch going on from the row the last
 /// one stopped at: on a copy of the production rex (40,019 rows to describe) batches of 500 each
 /// started again from the first row and held the lock 0.5 s choosing and 0.65 s applying at the
@@ -1647,22 +1904,32 @@ pub(super) const DESCRIBE_BATCH: usize = 50;
 /// request in ten waited half a second and some up to six (2026-11-04). Finding nothing from where it stood, it goes round once more from the first row,
 /// for rows that moved. Answers how many rows were given some.
 pub(super) fn describe_again(shared: &SharedRuntime, batch: usize) -> usize {
-    let mut given = 0;
+    let named = |row: &crate::catalog::RowRef<'_>| {
+        let kind = row.get("type").and_then(Field::as_str).unwrap_or_default();
+        matches!(kind, "movie" | "show" | "episode")
+            && row.get("_scanned").is_some_and(truthy)
+            && row.get("_described").and_then(Field::as_i64) != Some(crate::metadata::DESCRIBED)
+            && row.get("guid").and_then(Field::as_str).is_some_and(|guid| guid.starts_with(&format!("plex://{kind}/")))
+    };
+    // Counted off the hot fields alone: a start with nothing to describe says nothing.
+    let total = { let guard = lock(shared); if guard.plex.is_some() { guard.catalog.hot().lazy().filter(named).count() } else { 0 } };
+    if total == 0 {
+        return 0;
+    }
+    let adds = crate::metadata::DESCRIBED_ADDS;
+    let what = adds.split(' ').next().unwrap_or(adds);
+    info!("FEED updating {adds} of {total} item(s) from cached Plex metadata, in the background");
+    let started = std::time::Instant::now();
+    let (mut given, mut seen, mut waiting) = (0, 0, 0);
     let (mut from, mut wrapped) = (0, false);
+    // The round again from the first row is for rows that moved, not for a hand match left unmarked.
+    let mut done: HashSet<String> = HashSet::new();
     loop {
         // -- under the lock: which rows, by their hot fields; what names each, off its body --
         let (wanted, plex, reached) = {
             let guard = lock(shared);
             let Some(plex) = guard.plex.clone() else {
                 return given;
-            };
-            let named = |row: &crate::catalog::RowRef<'_>| {
-                let kind = row.get("type").and_then(Field::as_str).unwrap_or_default();
-                matches!(kind, "movie" | "show" | "episode")
-                    && row.get("_scanned").is_some_and(truthy)
-                    && row.get("_described").is_none()
-                    && row.get("_matched").is_none()
-                    && row.get("guid").and_then(Field::as_str).is_some_and(|guid| guid.starts_with(&format!("plex://{kind}/")))
             };
             let mut reached = from;
             let wanted: Vec<(String, Value, Value)> = guard
@@ -1671,6 +1938,7 @@ pub(super) fn describe_again(shared: &SharedRuntime, batch: usize) -> usize {
                 .lazy()
                 .skip(from)
                 .filter(named)
+                .filter(|row| key_of(row).is_none_or(|key| !done.contains(&key)))
                 .take(batch)
                 .inspect(|row| reached = row.hot.position + 1)
                 .filter_map(|row| {
@@ -1682,7 +1950,8 @@ pub(super) fn describe_again(shared: &SharedRuntime, batch: usize) -> usize {
                         _ => guard.catalog.lazy_get(&key),
                     };
                     let names = leaf.map(|leaf| leaf.with_body(|body| json!({"ids": row_ids(body), "placed": version_placed(body, 0)})));
-                    let row = row.with_body(|body| json!({"kind": kind, "guid": body.get("guid"), "parentGuid": body.get("parentGuid")}));
+                    let row = row.with_body(|body| json!({"kind": kind, "guid": body.get("guid"), "parentGuid": body.get("parentGuid"),
+                                                           "matched": body.get("_matched").is_some_and(truthy), "Guid": body.get("Guid")}));
                     Some((key, row, names.unwrap_or(Value::Null)))
                 })
                 .collect();
@@ -1690,6 +1959,8 @@ pub(super) fn describe_again(shared: &SharedRuntime, batch: usize) -> usize {
         };
         if wanted.is_empty() {
             if from == 0 || wrapped {
+                let waiting = if waiting > 0 { format!("; {waiting} matched by hand are asked from Plex again at the next start") } else { String::new() };
+                info!("FEED updated {what} of {seen} item(s) in {}s{waiting}", started.elapsed().as_secs());
                 return given;
             }
             (from, wrapped) = (0, true);
@@ -1699,12 +1970,18 @@ pub(super) fn describe_again(shared: &SharedRuntime, batch: usize) -> usize {
         // -- off the lock: each one's agent fields, from the kept answers alone ---------------
         let kept = super::plexmeta::Kept(&plex);
         let mut episodes: HashMap<String, HashMap<String, Value>> = HashMap::new();
-        let found: Vec<(String, Vec<(&'static str, Option<Value>)>)> = wanted
+        let found: Vec<(String, String, bool, Vec<(&'static str, Option<Value>)>)> = wanted
             .into_iter()
             .map(|(key, row, names)| {
                 let kind = row["kind"].as_str().unwrap_or_default();
                 let guid = row["guid"].as_str().unwrap_or_default();
-                let fields = if kind == "episode" {
+                let matched = row["matched"] == true;
+                let fields = if matched && kind != "episode" {
+                    let ids: Vec<String> = row["Guid"].as_array().into_iter().flatten().filter_map(|id| id["id"].as_str().map(str::to_string)).collect();
+                    crate::identify::plex_match(&plex.in_language("en-US"), kind, &ids)
+                        .filter(|answer| answer.guid == guid)
+                        .map(|answer| crate::metadata::agent_fields(&answer.row, kind))
+                } else if kind == "episode" {
                     let season = row["parentGuid"].as_str().unwrap_or_default();
                     let rows = episodes.entry(season.to_string()).or_insert_with(|| crate::identify::plex_children_rows(&kept, season));
                     rows.values().find(|episode| episode["guid"].as_str() == Some(guid))
@@ -1716,18 +1993,35 @@ pub(super) fn describe_again(shared: &SharedRuntime, batch: usize) -> usize {
                         .and_then(|identity| identity.row)
                         .map(|title| crate::metadata::agent_fields(&title, kind))
                 };
-                (key, fields.unwrap_or_default())
+                let fields = fields.map(|fields| match matched {
+                    true => fields.into_iter().filter(|(field, _)| crate::metadata::RATINGS.contains(field)).collect(),
+                    false => fields,
+                });
+                (key, guid.to_string(), !matched || fields.is_some(), fields.unwrap_or_default())
             })
             .collect();
         // -- under the lock: apply, and mark -------------------------------------------------
         let mut guard = lock(shared);
-        for (key, fields) in found {
+        let before = seen;
+        seen += found.len();
+        done.extend(found.iter().map(|(key, ..)| key.clone()));
+        for (key, guid, mark, fields) in found {
             let Some(object) = guard.catalog.get_mut(&key).and_then(Value::as_object_mut) else {
                 continue;
             };
+            // Identified again off the lock: its fields are the old title's, and the next start describes it.
+            if object.get("guid").and_then(Value::as_str) != Some(guid.as_str()) {
+                continue;
+            }
             let mut gave = false;
             for (field, value) in fields {
                 let Some(value) = value else {
+                    // A rating the agent does not give is none: an episode held its show's.
+                    if crate::metadata::RATINGS.contains(&field)
+                        && !crate::metadata::rating_lock(field).is_some_and(|lock| super::edit::field_locked(object, lock))
+                    {
+                        gave |= object.shift_remove(field).is_some();
+                    }
                     continue;
                 };
                 // A person's upload is its own (`_theme_url` names it), and so is what they locked.
@@ -1735,6 +2029,8 @@ pub(super) fn describe_again(shared: &SharedRuntime, batch: usize) -> usize {
                     "Role" => "actor",
                     "originalTitle" => "originalTitle",
                     "Network" => "network",
+                    // `audienceRating.locked=1` locks `audienceRating`, not its lower case.
+                    field if crate::metadata::RATINGS.contains(&field) => crate::metadata::rating_lock(field).unwrap_or_default(),
                     field if field.starts_with('_') => field,
                     field => &field.to_ascii_lowercase(),
                 };
@@ -1745,7 +2041,11 @@ pub(super) fn describe_again(shared: &SharedRuntime, batch: usize) -> usize {
                 object.insert(field.to_string(), value);
                 gave = true;
             }
-            object.insert("_described".to_string(), json!(crate::metadata::DESCRIBED));
+            if mark {
+                object.insert("_described".to_string(), json!(crate::metadata::DESCRIBED));
+            } else {
+                waiting += 1;
+            }
             if gave {
                 given += 1;
                 if let Some(row) = guard.catalog.get_mut(&key) {
@@ -1757,7 +2057,9 @@ pub(super) fn describe_again(shared: &SharedRuntime, batch: usize) -> usize {
         let snapshot = guard.flush_state();
         drop(guard);
         write_or_log(snapshot);
-        info!("FEED described {given} row(s) again from Plex's kept answers");
+        if seen * 10 / total > before * 10 / total {
+            info!("FEED updating {what}: {} of {total} ({}%)", seen.min(total), seen.min(total) * 100 / total);
+        }
         // Let the requests that queued behind this batch in before the next one takes the lock.
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
@@ -2193,7 +2495,7 @@ fn release_files(row: &Value) -> Vec<(String, String)> {
 /// collections) and loses these, so nothing of the old identity lingers.
 const IDENTITY_FIELDS: &[&str] = &[
     "title", "titleSort", "originalTitle", "summary", "year", "originallyAvailableAt", "tagline",
-    "rating", "audienceRating", "ratingImage", "audienceRatingImage", "contentRating", "studio",
+    "rating", "audienceRating", "ratingImage", "audienceRatingImage", "Rating", "contentRating", "studio",
     "Genre", "Country", "Role", "Director", "Writer", "Producer", "Similar", "guid", "Guid", "slug",
     "index", "thumb", "art", "duration", "Media", "_show_external_guids", "_poster_url", "_art_url",
     "_identity", "_identify", "_tmdb_id", "_kind", "_season", "_episode", "_show_title",
@@ -2352,6 +2654,10 @@ impl Runtime {
     /// holding another source's too keeping those. Nothing is asked of the source. Answers
     /// how many items went.
     fn delete_source(&mut self, source: &str) -> usize {
+        // Whatever its registration says now: one that dropped `curation` before this was cleaned
+        // up on re-registering left its membership behind.
+        self.curate(source, &[]);
+        self.curated.remove(source);
         self.sources.retain(|known| known.name != source);
         self.feed_directories.remove(source);
         let prefix = held_key(source, "");
@@ -3042,7 +3348,7 @@ impl Runtime {
                 changed |= *media != before;
             }
         }
-        if reorder {
+        if reorder || (own_part && changed) {
             self.order_versions(key);
         }
         changed
@@ -3143,6 +3449,16 @@ impl Runtime {
         }
         let section = owner.get("librarySectionID").map(string_value).unwrap_or_default();
         for name in before.iter().filter(|name| !has(wanted, name)) {
+            if owner["_curation"].get(name.to_lowercase()).is_some() {
+                if let Some(tag) = self.catalog.get_mut(&title)
+                    .and_then(|row| row.get_mut("_curation"))
+                    .and_then(|tags| tags.get_mut(name.to_lowercase()))
+                    .filter(|tag| tag.is_object())
+                {
+                    tag["managed"] = json!(true);
+                }
+                continue;
+            }
             self.untag_collection_member(&title, name);
             self.leave_tag_collection(&title, &section, name);
         }
@@ -3158,6 +3474,268 @@ impl Runtime {
             }
         }
         true
+    }
+
+    /// Sync identities from a catalog independently of who supplies their media.
+    fn curate(&mut self, source: &str, lists: &[CuratedList]) -> usize {
+        // What it sends is kept for the titles that arrive later (`curate_arrivals`). A name a
+        // person deleted stays unmade while the source sends it; once it stops, the next time
+        // it is made again.
+        let deleted: BTreeSet<String> = self.curated.get(source).and_then(|entry| entry["deleted"].as_array())
+            .into_iter().flatten().filter_map(Value::as_str)
+            .filter(|name| lists.iter().any(|(list, _)| list.to_lowercase() == *name)).map(str::to_string).collect();
+        let entry = json!({"lists": if lists.is_empty() { Value::Null } else { json!(lists) }, "deleted": deleted});
+        if lists.is_empty() && deleted.is_empty() {
+            self.dirty |= self.curated.remove(source).is_some();
+        } else if self.curated.get(source) != Some(&entry) {
+            self.curated.insert(source.to_string(), entry);
+            self.dirty = true;
+        }
+        let lists: Vec<CuratedList> = lists.iter().filter(|(name, _)| !deleted.contains(&name.to_lowercase())).cloned().collect();
+        let lists = lists.as_slice();
+        let mut index: HashMap<(String, String), Vec<String>> = HashMap::new();
+        let mut before = HashSet::new();
+        for row in self.catalog.hot().lazy() {
+            let Some(kind @ ("movie" | "show")) = row.get("type").and_then(Field::as_str) else { continue };
+            let Some(key) = row.get("ratingKey").map(string_value) else { continue };
+            row.with_body(|body| {
+                if body.get("_curation").and_then(Value::as_object).into_iter().flat_map(|value| value.values())
+                    .any(|tag| tag["owners"].as_array().is_some_and(|owners| owners.iter().any(|owner| owner.as_str() == Some(source)))) {
+                    before.insert(key.clone());
+                }
+                if lists.is_empty() || body.get("deletedAt").is_some() { return; }
+                for id in row_external_ids(body) { index.entry((kind.to_string(), id)).or_default().push(key.clone()); }
+            });
+        }
+        let mut desired: HashMap<String, Vec<&str>> = HashMap::new();
+        let mut ordered = Vec::new();
+        for (name, entries) in lists {
+            let mut keys = HashSet::new();
+            let mut order = Vec::new();
+            for (kind, ids) in entries {
+                let matching = ids.iter().find_map(|id| index.get(&(kind.clone(), id.clone())));
+                for key in matching.into_iter().flatten() {
+                    if keys.insert(key.clone()) {
+                        desired.entry(key.clone()).or_default().push(name);
+                        order.push(key.clone());
+                    }
+                }
+            }
+            ordered.push((name, order));
+        }
+        let count = desired.len();
+        before.extend(desired.keys().cloned());
+        for key in before {
+            let wanted = desired.get(&key).map(Vec::as_slice).unwrap_or_default();
+            self.curate_title(source, &key, wanted);
+        }
+        for (name, order) in ordered {
+            let ranks: HashMap<_, _> = order.iter().enumerate().map(|(index, key)| (key, index)).collect();
+            for collection in self.collections.values_mut().filter(|collection| !collection.smart &&
+                collection.extra.get("_curationOwner").and_then(Value::as_str) == Some(source) &&
+                collection.tag.eq_ignore_ascii_case(name)) {
+                let mut members = collection.items.to_vec();
+                members.sort_by_key(|key| ranks.get(key).copied().unwrap_or(usize::MAX));
+                if members.as_slice() != collection.items.as_slice() {
+                    collection.items = members.into();
+                    self.dirty = true;
+                }
+            }
+        }
+        self.drop_emptied_curations();
+        count
+    }
+
+    /// A collection a source's curation made goes once nothing is in it, as a list manager
+    /// deletes the collections it emptied: one a person made, or edited since it was made
+    /// (`curation_fingerprint`), stays.
+    fn drop_emptied_curations(&mut self) {
+        let emptied: Vec<String> = self.collections.values()
+            .filter(|collection| !collection.smart && collection.items.is_empty() && collection.extra.contains_key("_curationOwner")
+                && collection.extra.get("_curationMade") == Some(&curation_fingerprint(collection)))
+            .map(|collection| collection.id.clone())
+            .collect();
+        for id in emptied {
+            let _ = self.delete_collection(&id);
+            self.dirty = true;
+        }
+    }
+
+    /// A person deleted the collection `name` holding `members`: each source curating it there
+    /// makes it no more while it sends it (`curate`). Making a collection of that name again
+    /// (`create_collection`) undoes it.
+    pub(super) fn curation_deleted(&mut self, name: &str, members: &[String]) {
+        let lower = name.to_lowercase();
+        let mut owners = BTreeSet::new();
+        for key in members {
+            let Some(row) = self.catalog.get(key) else { continue };
+            owners.extend(row["_curation"][&lower]["owners"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_string));
+        }
+        for owner in owners {
+            let entry = self.curated.entry(owner).or_insert_with(|| json!({"lists": null, "deleted": []}));
+            let deleted = entry["deleted"].as_array_mut();
+            match deleted {
+                Some(deleted) if !deleted.iter().any(|known| known.as_str() == Some(&lower)) => deleted.push(json!(lower)),
+                Some(_) => {}
+                None => entry["deleted"] = json!([lower]),
+            }
+            self.dirty = true;
+        }
+    }
+
+    /// A collection named `name` made again: no source keeps it deleted.
+    pub(super) fn curation_restored(&mut self, name: &str) {
+        let lower = name.to_lowercase();
+        for entry in self.curated.values_mut() {
+            if let Some(deleted) = entry["deleted"].as_array_mut() {
+                let before = deleted.len();
+                deleted.retain(|known| known.as_str() != Some(&lower));
+                self.dirty |= deleted.len() != before;
+            }
+        }
+    }
+
+    /// The film or show an `extra_for` names: a row of that kind, not deleted, holding one of
+    /// the ids.
+    fn extra_parent(&self, kind: &str, ids: &[String]) -> Option<String> {
+        self.catalog.hot().lazy().find_map(|row| {
+            if row.get("type").and_then(Field::as_str) != Some(kind) { return None; }
+            row.with_body(|body| (body.get("deletedAt").is_none() && row_external_ids(body).iter().any(|id| ids.contains(id)))
+                .then(|| key_of(body)).flatten())
+        })
+    }
+
+    /// The first film or show library, for an extra whose title's library is the one it joins.
+    fn first_playable_library(&self) -> Option<Library> {
+        let section = self.catalog.sections.iter().find(|section| matches!(section.get("type").and_then(Field::as_str), Some("movie" | "show")))?;
+        let key = string_value(section.get("key").unwrap_or(&Value::Null));
+        Some(Library {
+            kind: section.get("type").and_then(Value::as_str).unwrap_or_default().to_string(),
+            title: string_value(section.get("title").unwrap_or(&Value::Null)),
+            language: self.section_language(&key),
+            plex: self.plex.clone(),
+            key,
+        })
+    }
+
+    /// The held `extra_for` extras whose title is among `keys` (a push's rows), with the source
+    /// that sent each, to be pushed again.
+    fn waiting_extras(&self, keys: &HashSet<String>) -> Vec<(Source, Value)> {
+        let waiting: Vec<(&String, &Value)> = self.feed_held.iter().filter(|(_, record)| record["_item"].is_object()).collect();
+        if waiting.is_empty() || keys.is_empty() {
+            return Vec::new();
+        }
+        let titles: Vec<(String, ExternalIds)> = keys.iter().filter_map(|key| {
+            let row = self.catalog.get(key)?;
+            let kind = row.get("type").and_then(Value::as_str).filter(|kind| matches!(*kind, "movie" | "show"))?;
+            (row.get("deletedAt").is_none()).then(|| (kind.to_string(), row_external_ids(row)))
+        }).collect();
+        waiting.into_iter().filter_map(|(key, record)| {
+            let item = &record["_item"];
+            let kind = item["extra_for"]["kind"].as_str()?;
+            let ids = external_ids(&item["extra_for"]["ids"]);
+            titles.iter().any(|(title, known)| title == kind && known.iter().any(|id| ids.contains(id))).then_some(())?;
+            let (source, _) = key.split_once(':')?;
+            let source = self.sources.iter().find(|known| known.name == source)?;
+            Some(((**source).clone(), item.clone()))
+        }).collect()
+    }
+
+    /// Titles a push made or changed that a curating source's kept lists name and that hold
+    /// none of its collections yet: its lists are applied again, so they join now rather than
+    /// at the source's next sync.
+    fn curate_arrivals(&mut self, keys: &HashSet<String>) {
+        if self.curated.is_empty() || keys.is_empty() {
+            return;
+        }
+        let mut titles = HashSet::new();
+        for key in keys {
+            let Some(row) = self.catalog.get(key) else { continue };
+            let title = match row.get("type").and_then(Value::as_str) {
+                Some("movie" | "show") => Some(key.clone()),
+                Some("episode") => row.get("grandparentRatingKey").map(string_value),
+                Some("season") => row.get("parentRatingKey").map(string_value),
+                _ => None,
+            };
+            titles.extend(title);
+        }
+        let mut due = Vec::new();
+        for (source, entry) in &self.curated {
+            let Some(lists) = entry.get("lists").filter(|lists| !lists.is_null()).and_then(|lists| serde_json::from_value::<Vec<CuratedList>>(lists.clone()).ok()) else { continue };
+            let wanted: HashSet<(&str, &str)> = lists.iter().flat_map(|(_, entries)| entries.iter()
+                .flat_map(|(kind, ids)| ids.iter().map(move |id| (kind.as_str(), id.as_str())))).collect();
+            let arrived = titles.iter().any(|key| self.catalog.get(key).is_some_and(|row| {
+                let kind = row.get("type").and_then(Value::as_str).unwrap_or_default();
+                let joined = row["_curation"].as_object().is_some_and(|tags| tags.values()
+                    .any(|tag| tag["owners"].as_array().is_some_and(|owners| owners.iter().any(|owner| owner.as_str() == Some(source)))));
+                !joined && row.get("deletedAt").is_none() && row_external_ids(row).iter().any(|id| wanted.contains(&(kind, id.as_str())))
+            }));
+            if arrived {
+                due.push((source.clone(), lists));
+            }
+        }
+        for (source, lists) in due {
+            if self.sources.iter().any(|known| known.name == source && known.record["curation"] == json!(true)) {
+                self.curate(&source, &lists);
+            }
+        }
+    }
+
+    fn curate_title(&mut self, source: &str, key: &str, wanted: &[&str]) {
+        let Some(row) = self.catalog.get(key).cloned() else { return };
+        let section = row.get("librarySectionID").map(string_value).unwrap_or_default();
+        let tags = |value: &Value, name: &str| value.get("Collection").and_then(Value::as_array).into_iter().flatten()
+            .any(|tag| tag.get("tag").and_then(Value::as_str).is_some_and(|tag| tag.eq_ignore_ascii_case(name)));
+        let old = row.get("_curation").and_then(Value::as_object).cloned().unwrap_or_default();
+        let mut state = old.clone();
+        for (lower, existing) in &old {
+            if wanted.iter().any(|name| name.to_lowercase() == *lower) { continue; }
+            let entry = state.get_mut(lower).expect("state starts from old");
+            let Some(owners) = entry.get_mut("owners").and_then(Value::as_array_mut) else { continue };
+            owners.retain(|owner| owner.as_str() != Some(source));
+            if owners.is_empty() {
+                if existing["managed"].as_bool() == Some(true) {
+                    let name = existing["name"].as_str().unwrap_or(lower);
+                    let from_media = row.get("_feedCollections").and_then(Value::as_array).into_iter().flatten()
+                        .any(|tag| tag.as_str().is_some_and(|tag| tag.eq_ignore_ascii_case(name)));
+                    if !from_media {
+                        self.untag_collection_member(key, name);
+                        self.leave_tag_collection(key, &section, name);
+                    }
+                }
+                state.shift_remove(lower);
+            }
+        }
+        for name in wanted {
+            let lower = name.to_lowercase();
+            if let Some(owners) = state.get_mut(&lower).and_then(|entry| entry.get_mut("owners")).and_then(Value::as_array_mut) {
+                if !owners.iter().any(|owner| owner.as_str() == Some(source)) { owners.push(json!(source)); }
+                continue;
+            }
+            let managed = !tags(&row, name);
+            if managed {
+                let existed = self.collections.values().any(|collection| collection.section == section &&
+                    (collection.tag.eq_ignore_ascii_case(name) || collection.title.eq_ignore_ascii_case(name)));
+                self.tag_collection_member(key, name);
+                self.join_tag_collection(key, &row, &section, name);
+                if !existed {
+                    if let Some(collection) = self.collections.values_mut().find(|collection| collection.section == section && collection.title.eq_ignore_ascii_case(name)) {
+                        collection.prefs.insert("collectionSort".into(), "2".into());
+                        collection.extra.insert("_curationOwner".into(), json!(source));
+                        let made = curation_fingerprint(collection);
+                        collection.extra.insert("_curationMade".into(), made);
+                    }
+                }
+            }
+            state.insert(lower, json!({"name": name, "owners": [source], "managed": managed}));
+        }
+        if state != old {
+            if let Some(row) = self.catalog.get_mut(key).and_then(Value::as_object_mut) {
+                if state.is_empty() { row.shift_remove("_curation"); }
+                else { row.insert("_curation".into(), Value::Object(state)); }
+            }
+            self.dirty = true;
+        }
     }
 
     /// A later push's `display` over a row nothing identified, its show and its season: each
@@ -3268,6 +3846,64 @@ impl Runtime {
                     _ => false,
                 }
             })
+    }
+
+    /// Whether `item`, a version of `row` holding several, is placed as another title than the row:
+    /// a film as another film, an episode under another show, when none of the ids it is placed by
+    /// (TMDB, IMDb, TVDB) is one the row's title is known by -- the `Guid`s Plex's agent lists for
+    /// the film or the episode's show, and the ids the row and its title were identified by. A row
+    /// of several is never re-identified by one of its releases, so on fun (2026-12-17) Netflix's
+    /// Monster S2E1, grabbed for Digimon S2E1 and placed so, stayed one of six versions of Digimon's
+    /// S2E1 once zurg placed it as Monster's: the numbers were the same, and nothing compared the
+    /// show. So did Peter Pan.mkv in the 1953 film once placed as the 2003 one. Ids in common keep it:
+    /// one title can be several TMDB entries (Monster's Menendez season is TMDB 225634 and its
+    /// anthology 113988, both Plex's Monster), and a version that left by its TMDB id alone would join
+    /// the same row again on every push.
+    fn version_retitled(&self, row: &Value, item: &Item, library: &str) -> bool {
+        let wanted = match (row.get("type").and_then(Value::as_str), library) {
+            (Some("movie"), "movie") => "movie",
+            (Some("episode"), "show") => "show",
+            _ => return false,
+        };
+        if versions(row).len() < 2 {
+            return false;
+        }
+        let Some((kind, _, _)) = super::scan::identified_by(Some(&item.ids), item.placed.as_ref(), library) else {
+            return false;
+        };
+        if kind != wanted {
+            return false;
+        }
+        let pushed: Vec<String> = ["tmdb", "imdb", "tvdb"]
+            .iter()
+            .filter_map(|field| {
+                let id = item.ids.get(*field).map(string_value).filter(|id| !id.is_empty() && id != "0")?;
+                Some(format!("{field}://{id}"))
+            })
+            .collect();
+        // The title's own Guids: the film's, or the episode's show's (an episode's are its own and
+        // name no show). The identification reports of both name the title as well.
+        let title = if wanted == "show" {
+            row.get("grandparentRatingKey").map(string_value).and_then(|key| self.catalog.get(&key)).cloned()
+        } else {
+            Some(row.clone())
+        };
+        let mut known: HashSet<String> = HashSet::new();
+        for guid in title.as_ref().and_then(|title| title.get("Guid")).and_then(Value::as_array).into_iter().flatten() {
+            if let Some(id) = guid.get("id").and_then(Value::as_str) {
+                known.insert(id.to_string());
+            }
+        }
+        for source in [Some(row), title.as_ref()].into_iter().flatten() {
+            if let Some(report) = source.get("_identify").filter(|report| report.is_object()) {
+                for field in ["tmdb", "imdb", "tvdb"] {
+                    if let Some(id) = report.get(field).filter(|id| !id.is_null()).map(string_value).filter(|id| !id.is_empty()) {
+                        known.insert(format!("{field}://{id}"));
+                    }
+                }
+            }
+        }
+        !known.is_empty() && !pushed.is_empty() && !pushed.iter().any(|id| known.contains(id))
     }
 
     /// Whether `item`, a version of `row` holding several, leaves it for `library`, the one its
@@ -3695,7 +4331,7 @@ impl Runtime {
         if let Some(row) = self.catalog.get_mut(show).and_then(Value::as_object_mut) {
             for field in [
                 "title", "summary", "year", "guid", "Guid", "contentRating", "studio", "Genre", "Country",
-                "Role", "rating", "audienceRating", "tagline", "_poster_url", "_art_url", "_titleGuid",
+                "Role", "rating", "audienceRating", "audienceRatingImage", "Rating", "tagline", "_poster_url", "_art_url", "_titleGuid",
                 "Network", "originalTitle", "_theme_url", "_clearLogo_url", "_squareArt_url", "_described",
             ] {
                 match fresh.get(field).filter(|value| field == "_titleGuid" || !value.is_null()) {
@@ -3726,74 +4362,163 @@ impl Runtime {
     pub(super) fn fold_versions(&mut self, only: Option<&HashSet<String>>, unannounced: &HashSet<String>) -> HashSet<String> {
         // (unwatched, trashed, key): the row someone watched survives, else one not in the trash.
         let mut slots: BTreeMap<String, Vec<(bool, bool, i64, String)>> = BTreeMap::new();
-        for row in self.catalog.hot().lazy() {
+        if only.is_some_and(HashSet::is_empty) {
+            return HashSet::new();
+        }
+        let hot = self.catalog.hot();
+        let mut visit = |row: crate::hotrow::Lazy<'_, '_>| {
             if let (Some(slot), Some(key)) = (version_slot(&row), key_of(&row)) {
                 let watched = ["viewCount", "viewOffset", "lastViewedAt", "userRating"].iter().any(|field| row.get(*field).is_some_and(truthy));
                 slots.entry(slot).or_default().push((!watched, row.get("deletedAt").is_some(), key.parse().unwrap_or(i64::MAX), key));
             }
+        };
+        // A movie shares its guid with every possible sibling. An episode
+        // shares its parent, even when two releases have different guids.
+        // Narrow the candidates first, then apply the exact same slot and
+        // survivor rules as the startup pass. Read each season only once.
+        if let Some(keys) = only {
+            use crate::catalog::By;
+            let mut movies = HashSet::new();
+            let mut seasons = HashSet::new();
+            let mut parentless = false;
+            for key in keys {
+                let Some(row) = self.catalog.by_id.get(key).and_then(|pos| hot.at(*pos)) else { continue };
+                match row.get("type").and_then(Field::as_str) {
+                    Some("movie") => {
+                        if let Some(guid) = row.get("guid").and_then(Field::as_str) {
+                            movies.insert(guid.to_string());
+                        }
+                    }
+                    Some("episode") => {
+                        let parent = row.get("parentRatingKey").map(string_value).unwrap_or_default();
+                        if parent.is_empty() {
+                            parentless = true;
+                        } else {
+                            seasons.insert(parent);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            for guid in movies {
+                for row in hot.lazy_by(By::Guid, &guid) {
+                    if row.get("type").and_then(Field::as_str) == Some("movie") {
+                        visit(row);
+                    }
+                }
+            }
+            if parentless {
+                // Older catalogs can lack the parent lookup altogether.
+                for row in hot.lazy() {
+                    if row.get("type").and_then(Field::as_str) == Some("episode") {
+                        visit(row);
+                    }
+                }
+            } else {
+                for parent in seasons {
+                    for row in hot.lazy_by(By::Parent, &parent) {
+                        if row.get("type").and_then(Field::as_str) == Some("episode") {
+                            visit(row);
+                        }
+                    }
+                }
+            }
+        } else {
+            hot.lazy().for_each(visit);
         }
         let mut folded = HashSet::new();
         let mut gone = Vec::new();
         let mut untrash = Vec::new();
-        for (_, mut rows) in slots {
+        for (_, pending) in slots {
             // Rows in the trash are folded only into what is there: their files are gone.
-            if rows.len() < 2 || rows.iter().all(|row| row.1) || only.is_some_and(|only| !rows.iter().any(|row| only.contains(&row.3))) {
+            if pending.len() < 2 || pending.iter().all(|row| row.1) || only.is_some_and(|only| !pending.iter().any(|row| only.contains(&row.3))) {
                 continue;
             }
-            rows.sort();
-            let (survivor, revived) = (rows[0].3.clone(), rows[0].1);
-            let Some(first) = self.catalog.get(&survivor).cloned() else {
-                continue;
-            };
-            let mut releases = release_files(&first);
-            let mut media = if revived { Vec::new() } else { tagged_media(&first) };
-            let mut emptied = false;
-            let mut joined = false;
-            for (_, trashed, _, other) in &rows[1..] {
-                let Some(row) = self.catalog.get(other).cloned() else {
+            // In rounds: episodes the survivor cannot take -- another file of one of its releases --
+            // that Plex's agent names as one episode fold into one another, beside it. On fun
+            // (2026-12-18) Animaniacs' S1E66 slot held a local row of the three Jockey for Position
+            // files (placed on ids Plex lists for no episode, so on their numbers) beside three rows of
+            // You Risk Your Life, one release each: that row survived, every other was another file of
+            // one of its releases, and the three were never folded into one another. Only a guid an
+            // agent gave says two such files are one episode: a release's other files are not.
+            let mut rounds = vec![pending];
+            while let Some(mut rows) = rounds.pop() {
+                if rows.len() < 2 || rows.iter().all(|row| row.1) {
+                    continue;
+                }
+                rows.sort();
+                let mut deferred: Vec<_> = Vec::new();
+                let (survivor, revived) = (rows[0].3.clone(), rows[0].1);
+                let Some(first) = self.catalog.get(&survivor).cloned() else {
                     continue;
                 };
-                let theirs = release_files(&row);
-                if !trashed && join_parts(&mut media, &tagged_media(&row)) {
-                    joined = true;
-                    info!("FEED folded {other} into {survivor} as another part");
-                } else if theirs.iter().any(|(release, file)| releases.iter().any(|(held, name)| held == release && name != file)) {
-                    continue;
-                } else {
-                    // A save stopped between the survivor's write and the others' deletes
-                    // brings an absorbed row back: its release is already a Media here.
-                    let held: HashSet<(String, String)> = media.iter().filter_map(media_release).collect();
-                    if !trashed {
-                        media.extend(tagged_media(&row).into_iter().filter(|version| media_release(version).is_none_or(|release| !held.contains(&release))));
-                    }
-                    emptied |= *trashed;
-                    info!("FEED folded {other} into {survivor} as another version");
-                }
-                releases.extend(theirs);
-                folded.insert(other.clone());
-                gone.push(row);
-            }
-            // A row in the trash that another release of its episode joins leaves it with that
-            // release's files, as a real PMS's item takes a new file of its episode: Freakazoid's
-            // S1E1 and S1E2 were trashed when zurg stopped naming their archives' members, and a
-            // release of them coming later would have been a row beside them.
-            if !(revived && media.is_empty()) {
-                if let Some(object) = self.catalog.get_mut(&survivor).and_then(Value::as_object_mut) {
-                    if revived || joined {
-                        take_release(object, &media[0]);
-                        if let Some(duration) = media[0].get("duration") {
-                            object.insert("duration".to_string(), duration.clone());
+                let mut releases = release_files(&first);
+                let mut media = if revived { Vec::new() } else { tagged_media(&first) };
+                let mut emptied = false;
+                let mut joined = false;
+                for entry in &rows[1..] {
+                    let (_, trashed, _, other) = entry;
+                    let Some(row) = self.catalog.get(other).cloned() else {
+                        continue;
+                    };
+                    let theirs = release_files(&row);
+                    if !trashed && join_parts(&mut media, &tagged_media(&row)) {
+                        joined = true;
+                        info!("FEED folded {other} into {survivor} as another part");
+                    } else if theirs.iter().any(|(release, file)| releases.iter().any(|(held, name)| held == release && name != file)) {
+                        deferred.push(entry.clone());
+                        continue;
+                    } else {
+                        // A save stopped between the survivor's write and the others' deletes
+                        // brings an absorbed row back: its release is already a Media here.
+                        let held: HashSet<(String, String)> = media.iter().filter_map(media_release).collect();
+                        if !trashed {
+                            media.extend(tagged_media(&row).into_iter().filter(|version| media_release(version).is_none_or(|release| !held.contains(&release))));
                         }
+                        emptied |= *trashed;
+                        info!("FEED folded {other} into {survivor} as another version");
                     }
-                    object.insert("Media".to_string(), Value::Array(media));
+                    releases.extend(theirs);
+                    folded.insert(other.clone());
+                    gone.push(row);
                 }
-                if revived || emptied {
-                    untrash.push(survivor.clone());
+                // A row in the trash that another release of its episode joins leaves it with that
+                // release's files, as a real PMS's item takes a new file of its episode: Freakazoid's
+                // S1E1 and S1E2 were trashed when zurg stopped naming their archives' members, and a
+                // release of them coming later would have been a row beside them.
+                if !(revived && media.is_empty()) {
+                    if let Some(object) = self.catalog.get_mut(&survivor).and_then(Value::as_object_mut) {
+                        if revived || joined {
+                            take_release(object, &media[0]);
+                            if let Some(duration) = media[0].get("duration") {
+                                object.insert("duration".to_string(), duration.clone());
+                            }
+                        }
+                        object.insert("Media".to_string(), Value::Array(media));
+                    }
+                    if revived || emptied {
+                        untrash.push(survivor.clone());
+                    }
                 }
-            }
-            self.order_versions(&survivor);
-            if let Some(row) = self.catalog.get(&survivor).cloned() {
-                self.push_timeline_entry(&row, 5, None, None, None, None);
+                self.order_versions(&survivor);
+                if let Some(row) = self.catalog.get(&survivor).cloned() {
+                    self.push_timeline_entry(&row, 5, None, None, None, None);
+                }
+                let mut episodes: HashMap<String, Vec<_>> = HashMap::new();
+                for entry in deferred {
+                    let Some(row) = self.catalog.get(&entry.3).cloned() else {
+                        continue;
+                    };
+                    let guid = row.get("guid").and_then(Value::as_str).unwrap_or_default();
+                    if row.get("type").and_then(Value::as_str) != Some("episode") || guid.is_empty() || guid.starts_with("local://") {
+                        continue;
+                    }
+                    let guid = Some(guid.to_string());
+                    if let Some(guid) = guid {
+                        episodes.entry(guid).or_default().push(entry);
+                    }
+                }
+                rounds.extend(episodes.into_values());
             }
         }
         if folded.is_empty() {
@@ -3877,15 +4602,28 @@ impl Runtime {
         true
     }
 
-    /// A row's versions in `completeness` order, each class as it was; the row's own source
+    /// Complete versions first. Plex reports the first duration even on
+    /// a decision for a longer version, then rejects progress past it. Among
+    /// equally complete episodes put the longest first. Keep movie editions,
+    /// partial files and ties in source order. The row's own source
     /// fields and duration its new first Media's. Answers whether they moved.
     pub(super) fn order_versions(&mut self, key: &str) -> bool {
         let Some(row) = self.catalog.get(key) else { return false };
         let mut media = tagged_media(row);
-        if media.windows(2).all(|pair| completeness(&pair[0]) <= completeness(&pair[1])) {
+        let episode = row.get("type").and_then(Value::as_str) == Some("episode");
+        let rank = |media: &Value| {
+            let class = completeness(media);
+            let duration = if episode && class <= 1 {
+                media.get("duration").and_then(Value::as_u64).unwrap_or(0)
+            } else {
+                0
+            };
+            (class, std::cmp::Reverse(duration))
+        };
+        if media.windows(2).all(|pair| rank(&pair[0]) <= rank(&pair[1])) {
             return false;
         }
-        media.sort_by_key(completeness);
+        media.sort_by_key(rank);
         if let Some(object) = self.catalog.get_mut(key).and_then(Value::as_object_mut) {
             take_release(object, &media[0]);
             if let Some(duration) = media[0].get("duration") {
@@ -4285,6 +5023,212 @@ mod tests {
         let _ = std::fs::remove_dir_all(dir);
     }
 
+    fn feed_send(shared: &SharedRuntime, method: &str, path: &str, body: Value) -> Response {
+        let request = Request { method: method.into(), target: path.into(), version: "HTTP/1.1".into(),
+            headers: HashMap::new(), body: serde_json::to_vec(&body).unwrap(), body_complete: true };
+        handle(shared, &request, path)
+    }
+
+    fn collection_tags(shared: &SharedRuntime, key: &str) -> Vec<String> {
+        let runtime = shared.lock().unwrap();
+        runtime.catalog.get(key).unwrap().get("Collection").and_then(Value::as_array).into_iter().flatten()
+            .filter_map(|tag| tag["tag"].as_str().map(str::to_string)).collect()
+    }
+
+    fn collection_named(shared: &SharedRuntime, name: &str) -> Option<String> {
+        shared.lock().unwrap().collections.values().find(|collection| collection.tag_name().eq_ignore_ascii_case(name)).map(|collection| collection.id.clone())
+    }
+
+    fn curating(shared: &SharedRuntime, name: &str) {
+        assert_eq!(feed_send(shared, "PUT", &format!("/rex/sources/{name}"), json!({"url": "http://127.0.0.1:9", "curation": true})).status, 200);
+    }
+
+    fn weekend(tmdb: &[u64]) -> Value {
+        json!({"collections": [{"title": "Weekend", "items": tmdb.iter().map(|id| json!({"kind": "show", "ids": {"tmdb": id}})).collect::<Vec<_>>()}]})
+    }
+
+    /// A library of movie and show sections (`kinds`) holding `items`, for pushes.
+    fn runtime_with(dir: &std::path::Path, kinds: &[&str], items: Vec<Value>) -> SharedRuntime {
+        let sections: Vec<Value> = kinds.iter().enumerate().map(|(at, kind)| json!({"key": (at + 1).to_string(), "type": kind,
+            "title": kind, "Location": [{"path": format!("/{kind}s")}]})).collect();
+        let catalog = json!({"format": 1, "machineIdentifier": "m", "friendlyName": "f", "sections": sections, "items": items});
+        std::fs::write(dir.join("catalog.json"), serde_json::to_vec(&catalog).unwrap()).unwrap();
+        Arc::new(Mutex::new(Runtime::load(RuntimeOptions { catalog: dir.join("catalog.json"), state: Some(dir.join("no-state")),
+            assert_claimed: true, ..RuntimeOptions::default() }).unwrap()))
+    }
+
+    fn probe() -> Value {
+        json!({"format": {"format_name": "mov,mp4", "duration": "60"}, "streams": [{"codec_type": "video", "codec_name": "h264", "width": 1280, "height": 720}]})
+    }
+
+    fn trailer(kind: &str, tmdb: u64) -> Value {
+        json!({"id": format!("t{tmdb}"), "path": format!("trailers/t{tmdb}.mp4"), "kind": "extra", "extra_type": "trailer",
+            "extra_for": {"kind": kind, "ids": {"tmdb": tmdb.to_string()}}, "display": {"title": "Official Trailer"}, "media_info": probe()})
+    }
+
+    /// A source that registers again without `curation` (an addon's update without
+    /// `collections()`) sends no collections any more, and cannot clear them: its membership goes
+    /// with the registration. A delete clears what such a source left before this was done.
+    #[test]
+    fn a_source_that_stops_curating_takes_its_membership_with_it() {
+        let dir = work("curation-dropped");
+        let (shared, _) = runtime_with_episode(&dir);
+        curating(&shared, "lists");
+        assert_eq!(feed_send(&shared, "PUT", "/rex/feed/lists/collections", weekend(&[100])).status, 200);
+        assert_eq!(collection_tags(&shared, "10"), ["Weekend"]);
+        assert_eq!(feed_send(&shared, "PUT", "/rex/sources/lists", json!({"url": "http://127.0.0.1:9"})).status, 200);
+        assert_eq!(collection_tags(&shared, "10"), Vec::<String>::new());
+        // What an older build left: membership of a source registered without curation.
+        curating(&shared, "lists");
+        assert_eq!(feed_send(&shared, "PUT", "/rex/feed/lists/collections", weekend(&[100])).status, 200);
+        shared.lock().unwrap().put_source(Source::register("lists", &json!({"url": "http://127.0.0.1:9"})).unwrap());
+        shared.lock().unwrap().delete_source("lists");
+        assert_eq!(collection_tags(&shared, "10"), Vec::<String>::new());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// A curated collection the person deleted is not made again for a title the list adds; a
+    /// collection of that name made again (by the person) is filled again.
+    #[test]
+    fn a_curated_collection_a_person_deleted_stays_deleted_until_made_again() {
+        let dir = work("curation-deleted-collection");
+        let (shared, _) = runtime_with_episode(&dir);
+        shared.lock().unwrap().catalog.add(json!({"ratingKey": "20", "key": "/library/metadata/20", "type": "show",
+            "title": "Second", "librarySectionID": 1, "_identity": "tmdb:200"}));
+        curating(&shared, "lists");
+        assert_eq!(feed_send(&shared, "PUT", "/rex/feed/lists/collections", weekend(&[100])).status, 200);
+        let id = collection_named(&shared, "Weekend").unwrap();
+        assert_eq!(shared.lock().unwrap().delete_collection(&id).status, 200);
+        assert_eq!(feed_send(&shared, "PUT", "/rex/feed/lists/collections", weekend(&[100, 200])).status, 200);
+        assert_eq!(collection_named(&shared, "Weekend"), None, "the deleted collection came back");
+        assert_eq!((collection_tags(&shared, "10"), collection_tags(&shared, "20")), (vec![], vec![]));
+        let query = HashMap::from([("title".to_string(), "Weekend".to_string()), ("sectionId".to_string(), "1".to_string()), ("type".to_string(), "2".to_string())]);
+        assert_eq!(shared.lock().unwrap().create_collection(&query).status, 200);
+        assert_eq!(feed_send(&shared, "PUT", "/rex/feed/lists/collections", weekend(&[100, 200])).status, 200);
+        assert_eq!((collection_tags(&shared, "10"), collection_tags(&shared, "20")), (vec!["Weekend".to_string()], vec!["Weekend".to_string()]));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// A collection a curation made goes once the source stops naming anything in it; one the
+    /// person edited stays, empty.
+    #[test]
+    fn an_emptied_curated_collection_goes_unless_the_person_edited_it() {
+        let dir = work("curation-emptied");
+        let (shared, _) = runtime_with_episode(&dir);
+        curating(&shared, "lists");
+        assert_eq!(feed_send(&shared, "PUT", "/rex/feed/lists/collections", weekend(&[100])).status, 200);
+        assert!(collection_named(&shared, "Weekend").is_some());
+        assert_eq!(feed_send(&shared, "PUT", "/rex/feed/lists/collections", json!({"collections": []})).status, 200);
+        assert_eq!(collection_named(&shared, "Weekend"), None, "an emptied curated collection stayed");
+        assert_eq!(feed_send(&shared, "PUT", "/rex/feed/lists/collections", weekend(&[100])).status, 200);
+        let id = collection_named(&shared, "Weekend").unwrap();
+        shared.lock().unwrap().collections.get_mut(&id).unwrap().extra.insert("summary".into(), json!("Ours"));
+        assert_eq!(feed_send(&shared, "PUT", "/rex/feed/lists/collections", json!({"collections": []})).status, 200);
+        assert_eq!(collection_named(&shared, "Weekend"), Some(id), "an edited one went");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// A title another source pushes after the list named it joins the collection then, not at
+    /// the list's next sync.
+    #[test]
+    fn a_title_arriving_after_its_list_joins_the_collection() {
+        let dir = work("curation-arrival");
+        let shared = runtime_with(&dir, &["movie"], Vec::new());
+        curating(&shared, "lists");
+        let lists = json!({"collections": [{"title": "Weekend", "items": [{"kind": "movie", "ids": {"tmdb": 300}}]}]});
+        assert_eq!(serde_json::from_slice::<Value>(&feed_send(&shared, "PUT", "/rex/feed/lists/collections", lists).body).unwrap(), json!({"titles": 0}));
+        assert_eq!(feed_send(&shared, "PUT", "/rex/sources/films", json!({"url": "http://127.0.0.1:9"})).status, 200);
+        let film = json!({"id": "f", "path": "movies/Film (2001)/Film.mkv", "kind": "movie", "ids": {"tmdb": "300"},
+            "display": {"title": "Film"}, "media_info": probe()});
+        assert_eq!(feed_send(&shared, "POST", "/rex/feed/films/items", json!({"items": [film]})).status, 200);
+        let key = shared.lock().unwrap().catalog.rows_where(|row| row.get("type").and_then(Field::as_str) == Some("movie"))
+            .first().and_then(|row| key_of(row)).unwrap();
+        assert_eq!(collection_tags(&shared, &key), ["Weekend"]);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// An `extra_for` extra whose title is not here is held (and listed), and attached once the
+    /// title arrives, without the source pushing it again.
+    #[test]
+    fn an_extra_whose_title_is_absent_is_held_and_attached_when_it_arrives() {
+        let dir = work("extra-waits");
+        let shared = runtime_with(&dir, &["movie"], Vec::new());
+        for name in ["trailers", "films"] {
+            assert_eq!(feed_send(&shared, "PUT", &format!("/rex/sources/{name}"), json!({"url": "http://127.0.0.1:9"})).status, 200);
+        }
+        let pushed = feed_send(&shared, "POST", "/rex/feed/trailers/items", json!({"items": [trailer("movie", 300)]}));
+        assert_eq!(serde_json::from_slice::<Value>(&pushed.body).unwrap()["held"], 1);
+        let listed = serde_json::from_slice::<Value>(&feed_send(&shared, "GET", "/rex/feed/trailers/held", Value::Null).body).unwrap();
+        assert_eq!(listed["held"][0]["id"], "t300");
+        let film = json!({"id": "f", "path": "movies/Film (2001)/Film.mkv", "kind": "movie", "ids": {"tmdb": "300"},
+            "display": {"title": "Film"}, "media_info": probe()});
+        assert_eq!(feed_send(&shared, "POST", "/rex/feed/films/items", json!({"items": [film]})).status, 200);
+        let runtime = shared.lock().unwrap();
+        let key = runtime.catalog.rows_where(|row| row.get("type").and_then(Field::as_str) == Some("movie")).first().and_then(|row| key_of(row)).unwrap();
+        assert_eq!(runtime.extras_of(&key).len(), 1, "the held trailer was not attached");
+        assert!(runtime.feed_held.is_empty(), "{:?}", runtime.feed_held.keys().collect::<Vec<_>>());
+        drop(runtime);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// A show's trailer from another source on a rex with show libraries alone attaches to the
+    /// show; there is no film library for its own path to pick.
+    #[test]
+    fn an_extra_for_a_show_attaches_on_a_rex_of_show_libraries() {
+        let dir = work("extra-tv-only");
+        let show = json!({"ratingKey": "10", "key": "/library/metadata/10", "type": "show", "title": "Original",
+            "librarySectionID": 1, "_identity": "tmdb:100"});
+        let shared = runtime_with(&dir, &["show"], vec![show]);
+        assert_eq!(feed_send(&shared, "PUT", "/rex/sources/trailers", json!({"url": "http://127.0.0.1:9"})).status, 200);
+        let pushed = feed_send(&shared, "POST", "/rex/feed/trailers/items", json!({"items": [trailer("show", 100)]}));
+        assert_eq!(serde_json::from_slice::<Value>(&pushed.body).unwrap()["created"], 1, "{}", String::from_utf8_lossy(&pushed.body));
+        assert_eq!(shared.lock().unwrap().extras_of("10").len(), 1);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn curation_matches_an_existing_show_and_clears_only_owned_membership() {
+        let dir = work("curation");
+        let (shared, _) = runtime_with_episode(&dir);
+        let send = |path: &str, body: Value| {
+            let request = Request { method: "PUT".into(), target: path.into(), version: "HTTP/1.1".into(),
+                headers: HashMap::new(), body: serde_json::to_vec(&body).unwrap(), body_complete: true };
+            handle(&shared, &request, path)
+        };
+        assert_eq!(send("/rex/sources/lists", json!({"url": "http://127.0.0.1:9"})).status, 200);
+        let lists = json!({"collections": [
+            {"title": "Scheduled", "items": [{"kind": "show", "ids": {"tmdb": 100}}]},
+            {"title": "Personal", "items": [{"kind": "show", "ids": {"tmdb": 100}}]},
+            {"title": "From Media", "items": [{"kind": "show", "ids": {"tmdb": 100}}]},
+        ]});
+        let path = "/rex/feed/lists/collections";
+        assert_eq!(send(path, lists.clone()).status, 403);
+        assert_eq!(send("/rex/sources/lists", json!({"url": "http://127.0.0.1:9", "curation": true})).status, 200);
+        {
+            let mut runtime = shared.lock().unwrap();
+            let row = runtime.catalog.get("10").unwrap().clone();
+            runtime.tag_collection_member("10", "Personal");
+            runtime.join_tag_collection("10", &row, "1", "Personal");
+            runtime.put_collections("11", &["From Media".into()]);
+        }
+        let response = send(path, lists.clone());
+        assert_eq!(response.status, 200);
+        assert_eq!(serde_json::from_slice::<Value>(&response.body).unwrap(), json!({"titles": 1}));
+        assert_eq!(send(path, lists).status, 200);
+        {
+            let mut runtime = shared.lock().unwrap();
+            runtime.put_collections("11", &[]);
+            let tags = runtime.catalog.get("10").unwrap()["Collection"].as_array().unwrap();
+            assert!(tags.iter().any(|tag| tag["tag"] == "From Media"));
+        }
+        assert_eq!(send(path, json!({"collections": []})).status, 200);
+        let runtime = shared.lock().unwrap();
+        let tags = runtime.catalog.get("10").unwrap()["Collection"].as_array().unwrap();
+        assert_eq!(tags.iter().map(|tag| tag["tag"].as_str().unwrap()).collect::<Vec<_>>(), ["Personal"]);
+        drop(runtime);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
     #[test]
     fn source_peers_are_this_host_private_networks_tailscale_and_link_local() {
         for (peer, answered) in [
@@ -4666,6 +5610,38 @@ fn probe_kept(row: &Value, source: &str, item: &Item, probe: &str, library: &str
     (same, item.extra.is_some() && titled || version_leaves(row, source, item, library) || part_leaves(row, source, item))
 }
 
+/// Whether `row`, an episode, is not the episode of Plex's its source placed it on: every version
+/// placed alike on one episode's ids (`tmdb_episode`, `tvdb_episode`, `imdb_episode`), none of which
+/// the row's Guids, Plex's own for the episode it sits on, list. A person's locked index keeps the row where they put it. On fun
+/// (2026-12-17) twelve Animaniacs episodes sat one number off their files -- S1E45 "Wakko's America"
+/// held Four Score and Seven Migraines Ago, placed on TMDB episode 1906438, Plex's S1E44 -- under
+/// index locks a repair had set; once unlocked, every push of the same placement changed nothing.
+fn elsewhere_than_placed(row: &Value, item: &Item) -> bool {
+    let wanted = super::scan::placed_episode_guids(item.placed.as_ref());
+    if wanted.is_empty()
+        || row.get("type").and_then(Value::as_str) != Some("episode")
+        || row.as_object().is_some_and(|row| super::edit::field_locked(row, "index"))
+    {
+        return false;
+    }
+    // Every version placed on this episode: each shares an id with the push. A source pushes a row's
+    // versions one at a time, so the others may still hold fewer of its ids (a TMDB id alone, before
+    // its TVDB id came); one placed on another episode holds none of them.
+    let alike = versions(row).iter().all(|(_, _, index)| {
+        super::scan::placed_episode_guids(version_placed(row, *index)).iter().any(|id| wanted.contains(id))
+    });
+    let own: Vec<&str> = row
+        .get("Guid")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|guid| guid.get("id").and_then(Value::as_str))
+        .collect();
+    // Judged only by a scheme the row's Guids name at all: one Plex lists no id of says nothing.
+    let judged = wanted.iter().any(|id| own.iter().any(|own| own.split("://").next() == id.split("://").next()));
+    alike && judged && !wanted.iter().any(|id| own.contains(&id.as_str()))
+}
+
 /// Whether `item`, a version of `row` holding several, leaves it to be placed on its own: its
 /// source places it on other numbers than the row's, or it goes to a `library` of the other kind
 /// than the row is. Other numbers alone once did, so a film's version placed as an episode stayed:
@@ -4687,10 +5663,26 @@ fn version_leaves(row: &Value, source: &str, item: &Item, library: &str) -> bool
     let elsewhere = match (row.get("type").and_then(Value::as_str), library) {
         (Some("movie"), "show") => numbers.is_some(),
         (Some("episode"), "movie") => item.kind() == Some("movie"),
-        (Some("episode"), _) => numbers.is_some_and(|numbers| here != Some(numbers)) || on_another_show(row, source, item, library),
+        // Numbers that are not the row's move a version, unless the row is the episode its source
+        // placed it on by id: placed by TMDB's or TVDB's episode id, the file sits under Plex's numbers
+        // for it, which need not be its source's (Animaniacs' Four Score and Seven Migraines Ago, sent
+        // as TMDB's S1E45, is Plex's S1E44), and every push asked for it whole again.
+        (Some("episode"), _) => {
+            numbers.is_some_and(|numbers| here != Some(numbers)) && !lists_placed_episode(row, item)
+                || on_another_show(row, source, item, library)
+        }
         _ => false,
     };
     elsewhere && versions(row).len() > 1
+}
+
+/// Whether `row`'s Guids, Plex's for the episode it is, list an id its source placed `item` by.
+fn lists_placed_episode(row: &Value, item: &Item) -> bool {
+    let wanted = super::scan::placed_episode_guids(item.placed.as_ref());
+    !wanted.is_empty()
+        && row.get("Guid").and_then(Value::as_array).into_iter().flatten().any(|guid| {
+            guid.get("id").and_then(Value::as_str).is_some_and(|id| wanted.iter().any(|want| want == id))
+        })
 }
 
 /// Whether `item` places its file on a show its source names itself (`scan::source_named`) that

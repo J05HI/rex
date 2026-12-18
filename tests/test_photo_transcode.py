@@ -149,6 +149,47 @@ class Listener:
             connection.close()
 
 
+def backdrop(ffmpeg, server, art):
+    """The same background fitted with and without Plex Web's dimming, in one cache."""
+    with open(os.path.join(HERE, "fixtures", "photos", "backdrop.json")) as f:
+        fixture = json.load(f)
+    seen = {}
+    for answer in fixture["answers"]:
+        query = answer["query"]
+        status, kind, body = fetch(server, "/photo/:/transcode?" + query + "&url=" + art)
+        info = describe(body)
+        size = info.get("size")
+        samples = []
+        if size == answer["size"]:
+            width, height = size
+            # Decode the centres of both flat colour patches. A size check alone missed
+            # the full-brightness backdrop, as did testing the two parameters separately.
+            raw = subprocess.run([ffmpeg, "-v", "error", "-i", "pipe:0", "-frames:v", "1",
+                                  "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"],
+                                 input=body, capture_output=True, check=True).stdout
+            for x in (width // 4, 3 * width // 4):
+                at = (height // 2 * width + x) * 3
+                samples.extend(raw[at:at + 3])
+        expected = answer["left"] + answer["right"]
+        check("background " + query, status == answer["status"] and kind == answer["type"]
+              and info.get("format") == answer["format"] and len(samples) == 6
+              and max(abs(a - b) for a, b in zip(samples, expected)) <= 8,
+              (status, kind, size, samples, expected))
+        digest = answer["sha256"]
+        if digest in seen:
+            check("same rendering as PMS's control for " + query, seen[digest] == body, len(body))
+        seen[digest] = body
+
+    plain = "/photo/:/transcode?" + fixture["answers"][1]["query"] + "&url=" + art
+    for bounds, expected in fixture["nested"]:
+        plain = "/photo/:/transcode?" + bounds + "&url=" + urllib.parse.quote(plain, safe="")
+        status, _, body = fetch(server, plain)
+        check("nested background " + bounds, status == 200 and describe(body).get("size") == expected,
+              (status, describe(body)))
+    first = fixture["answers"][0]
+    return "/photo/:/transcode?" + first["query"] + "&url=" + art, seen[first["sha256"]]
+
+
 def main():
     ffmpeg = test_ffmpeg()
     if not ffmpeg:
@@ -164,6 +205,9 @@ def main():
     base = "http://127.0.0.1:%d/dav" % bytes_port
     home = json.loads(json.dumps(test_feed_display.HOME).replace("{SOURCE}", base).replace("{MOUNT}", MOUNT))
     source.files.update(["/dav/_thumbs/birthday-1ce30e.jpg"])
+    with open(os.path.join(HERE, "fixtures", "photos", "backdrop.jpg"), "rb") as f:
+        made["backdrop"] = f.read()
+    home["display"]["show"]["art"] = base + "/_thumbs/backdrop"
     items = []
     for number, (name, body) in enumerate(sorted(made.items()), 1):
         path = "/dav/_thumbs/%s" % name
@@ -189,6 +233,8 @@ def main():
         check("ultrablur's colours of the poster are answered from the picture itself, nothing fitted",
               status == 200 and not kept(work), (status, colours[:200], kept(work)))
 
+        show = server.row(server.row(ids["photo-backdrop"])["grandparentRatingKey"])
+        dim_url, dimmed = backdrop(ffmpeg, server, show["art"])
         answers = collections.defaultdict(dict)
         for answer in FIXTURE["answers"]:
             name, query = answer["source"], [tuple(pair) for pair in answer["query"]]
@@ -245,11 +291,15 @@ def main():
 
         # Kept: asked again, the same bytes without asking the source; and on disk across a restart.
         asked = len([seen for seen in source.seen if seen[1] == "/dav/_thumbs/poster"])
+        check("dimmed background survives intervening plain requests in memory",
+              fetch(server, dim_url)[2] == dimmed, dim_url)
         status, kind, again = transcode(server, [("width", "240"), ("height", "360"), ("minSize", "1"), ("upscale", "1")], thumbs["poster"])
         check("the grid tile asked again is the same tile, kept", again == grid, (status, len(again)))
         check("the fitted tiles are kept on disk under REX_ARTWORK_CACHE_MB", len(kept(work)) > 10, kept(work)[:3])
         server.stop()
         server = Server(work, bytes_port, keys=keys)
+        check("dimmed background survives a restart and intervening plain requests",
+              fetch(server, dim_url)[2] == dimmed, dim_url)
         status, kind, again = transcode(server, [("width", "240"), ("height", "360"), ("minSize", "1"), ("upscale", "1")], thumbs["poster"])
         later = len([seen for seen in source.seen if seen[1] == "/dav/_thumbs/poster"])
         check("after a restart the tile comes off the disk, the source not asked", again == grid and later == asked,

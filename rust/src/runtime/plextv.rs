@@ -57,6 +57,7 @@ const ACCESS_REFRESH_WINDOW: Duration = Duration::from_secs(6);
 /// `claim.PUBSUB_TIMEOUT` / `PUBSUB_RETRY` (the probe PMS, measured).
 const PUBSUB_TIMEOUT: u64 = 20;
 const PUBSUB_RETRY: u64 = 15;
+const SERVERS_REPUBLISH: u64 = 24 * 3600;
 /// The least time between two of `suspect`'s checks, doubled up to `SUSPECT_GAP_MAX` while they
 /// fail without a 401 and back to this once one is answered: a pubsub refused every PUBSUB_RETRY
 /// seconds has plex.tv asked once a minute at most.
@@ -414,6 +415,9 @@ pub(crate) struct Claim {
     /// is waiting to. Memory only.
     pub suspected: Option<(std::time::Instant, Duration)>,
     pub suspect_pending: bool,
+    /// The SHA-256 of the last `REX_CLAIM` code sent to plex.tv (`claim_on_start`), which a
+    /// restart still carries and must not send again.
+    pub tried_claim: Option<String>,
 }
 
 pub(crate) type SharedClaim = Arc<Mutex<Claim>>;
@@ -443,6 +447,7 @@ impl Claim {
             refused_since: None,
             suspected: None,
             suspect_pending: false,
+            tried_claim: None,
         };
         if !claim.path.exists() {
             return claim;
@@ -476,6 +481,7 @@ impl Claim {
                 uuids.sort();
                 uuids.dedup();
                 claim.feature_uuids = uuids;
+                claim.tried_claim = optional_string(state.get("tried_claim"));
                 claim.account_id = state.get("account_id").and_then(Value::as_i64);
                 claim.view_state_cursor = optional_string(state.get("view_state_cursor"));
                 let mut tokens = state
@@ -522,15 +528,16 @@ impl Claim {
         self.token.as_deref().is_some_and(|token| !token.is_empty())
     }
 
-    /// `json.dump` of the state, in its key order and separators, then `chmod 0600`.
-    fn save(&self) {
+    /// `json.dump` of the state, in its key order and separators, then `chmod 0600`. Whether it
+    /// was written.
+    fn save(&self) -> bool {
         let string = |value: &Option<String>| {
             value
                 .as_ref()
                 .map_or_else(|| "null".to_string(), |text| python_json_string(text))
         };
         let document = format!(
-            "{{\"machine\": {}, \"version\": {}, \"token\": {}, \"owner\": {}, \"email\": {}, \"feature_uuids\": [{}], \"account_id\": {}, \"view_state_cursor\": {}, \"access_tokens\": [{}]{}}}",
+            "{{\"machine\": {}, \"version\": {}, \"token\": {}, \"owner\": {}, \"email\": {}, \"feature_uuids\": [{}], \"account_id\": {}, \"view_state_cursor\": {}, \"access_tokens\": [{}]{}{}}}",
             python_json_string(&self.machine),
             python_json_string(&self.version),
             string(&self.token),
@@ -560,14 +567,18 @@ impl Claim {
                     )
                 )
             },
+            self.tried_claim
+                .as_ref()
+                .map_or_else(String::new, |tried| format!(", \"tried_claim\": {}", python_json_string(tried))),
         );
         // The claim holds the server's token: owner-only from its first byte, and whole or as
         // it was -- a claim cut short by a crash is a server to claim again, the exchange that
         // reset the account's tokens on 2026-09-11.
         let result = crate::platform::write_atomic(&self.path, document.as_bytes(), true);
-        if let Err(message) = result {
+        if let Err(message) = &result {
             error!("could not persist claim state: {message}");
         }
+        result.is_ok()
     }
 
     /// `Claim._headers`, in its order.
@@ -1567,7 +1578,7 @@ fn command(payload: &str, claim: &SharedClaim, access: Option<&Arc<Access>>) {
 
 /// `Claim.start_registration`: the SERVER record (`publish`), the device PUT after a claim
 /// when there is a URL to announce, and the pubsub stream, resubscribed `PUBSUB_RETRY`
-/// seconds after it drops. Nothing else is periodic (the probe, measured for an hour).
+/// seconds after it drops. `republish_daily` sends the record again every 24 h.
 /// `access`: a claimed START reads the access-token list first, the recording's first call
 /// there; the claim itself did not.
 pub(crate) fn start_registration(
@@ -1646,6 +1657,33 @@ fn register(claim: &SharedClaim, local_address: &str, sections: &[Value], beat: 
     }
 }
 
+/// A claimed server's `POST /servers.xml` every 24 h, as plexlab's PMS sends it (94 POSTs in
+/// `capture/outbound.jsonl`, 24.0 h apart between its starts; the hour-long probe was too
+/// short to see one). plex.tv stops publishing the server's `accessToken` in
+/// `/api/v2/resources` when the record goes stale: a rex up since 2026-11-08 was listed with
+/// `accessToken: null` by 2026-11-19, Plex for iOS and Apple TV 2026.22.0 then sent
+/// `X-Plex-Token: null`, and one more POST brought the token back within seconds
+/// (2026-11-22). The libraries are read at each POST, so a later one never sends an older list.
+/// `REX_SERVERS_REPUBLISH_S` shortens the day for the suite.
+pub(crate) fn republish_daily(claim: SharedClaim, runtime: SharedRuntime) {
+    let every = std::env::var("REX_SERVERS_REPUBLISH_S")
+        .ok()
+        .and_then(|seconds| seconds.parse().ok())
+        .filter(|seconds| *seconds > 0)
+        .unwrap_or(SERVERS_REPUBLISH);
+    let _ = thread::Builder::new().name("rex-republish-daily".to_string()).spawn(move || loop {
+        thread::sleep(Duration::from_secs(every));
+        let (local_address, sections) = {
+            let guard = runtime.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            (guard.private_address.clone(), guard.published_sections())
+        };
+        match publish(&claim, &local_address, &sections) {
+            Ok(status) => info!("servers.xml POST (daily) -> {status}"),
+            Err(message) => error!("the daily servers.xml POST failed: {message}"),
+        }
+    });
+}
+
 /// A claimed server's `POST /servers.xml` again, off the request path, after its
 /// libraries changed.
 pub(crate) fn republish(claim: SharedClaim, local_address: String, sections: Vec<Value>) {
@@ -1659,24 +1697,64 @@ pub(crate) fn republish(claim: SharedClaim, local_address: String, sections: Vec
 
 // -- heartbeat.py ------------------------------------------------------------------
 
-/// Where rex listens, set once by `serve` when it announces its LAN connection of itself.
-static LAN: std::sync::OnceLock<(String, u16)> = std::sync::OnceLock::new();
-
-pub(crate) fn announce_lan(host: &str, port: u16) {
-    let _ = LAN.set((host.to_string(), port));
+struct Interface {
+    host: String,
+    port: u16,
+    direct_port: Option<u16>,
 }
 
-/// An announce list with rex's LAN connection after it, its address read now.
-pub(crate) fn with_lan(url: &str) -> String {
-    let lan = LAN.get().and_then(|(host, port)| {
-        super::lan_url(host, &super::lan_interface_address().unwrap_or_default(), *port)
-    });
-    super::with_lan_url(Some(url), lan.as_deref()).unwrap_or_default()
+static INTERFACE: std::sync::OnceLock<Interface> = std::sync::OnceLock::new();
+
+pub(crate) fn announce_interface(host: &str, port: u16, direct_port: Option<u16>) {
+    let _ = INTERFACE.set(Interface { host: host.to_string(), port, direct_port });
 }
 
-/// The address of that LAN connection, read now, when it is RFC 1918 IPv4.
+impl Interface {
+    fn connections(&self, url: &str, address: &str) -> String {
+        let lan = super::lan_url(&self.host, address, self.port);
+        if let Some(list) = super::with_lan_url(Some(url), lan.as_deref()) {
+            return list;
+        }
+        // On a VPS, the provider needs a device in plex.tv's resources before
+        // issuing a name, and resources needs a connection. Use HTTPS while
+        // waiting so clients never send a token over public HTTP. The provider's
+        // answer replaces this address as soon as the certificate arrives.
+        if let Some(port) = self.direct_port {
+            let bound = if self.host == "0.0.0.0" { address } else { &self.host };
+            if let Some(ip) = super::public_v4(bound) {
+                return format!("https://{ip}:{port}");
+            }
+        }
+        String::new()
+    }
+}
+
+fn connections(url: &str) -> String {
+    match INTERFACE.get() {
+        Some(interface) => interface.connections(url, &super::lan_interface_address().unwrap_or_default()),
+        None => url.to_string(),
+    }
+}
+
+/// The address of the LAN connection, read now, when it is RFC 1918 IPv4.
 pub(crate) fn lan_ipv4() -> Option<std::net::Ipv4Addr> {
-    LAN.get().and_then(|(host, _)| super::lan_ipv4(host, &super::lan_interface_address().unwrap_or_default()))
+    INTERFACE.get().and_then(|i| super::lan_ipv4(&i.host, &super::lan_interface_address().unwrap_or_default()))
+}
+
+#[test]
+fn a_public_only_server_can_register_before_rex_direct_issues_its_name() {
+    let route: Value = serde_json::from_str(include_str!("../../../tests/fixtures/vps_route.json")).unwrap();
+    let ip = route[0]["prefsrc"].as_str().unwrap();
+    let mut interface = Interface { host: "0.0.0.0".into(), port: 32400, direct_port: Some(32401) };
+    assert_eq!(interface.connections("", ip), format!("https://{ip}:32401"));
+    assert_eq!(interface.connections("https://server.example:443", ip), "https://server.example:443");
+    assert_eq!(interface.connections("", "192.168.1.3"), "http://192.168.1.3:32400");
+    for address in ["", "0.0.0.0", "127.0.0.1", "100.64.1.1", "169.254.1.1", "192.0.2.1",
+                    "198.18.1.1", "224.1.1.1", "255.255.255.255"] {
+        assert_eq!(interface.connections("", address), "", "{address}");
+    }
+    interface.direct_port = None;
+    assert_eq!(interface.connections("", ip), "");
 }
 
 /// `heartbeat.announce`: one registration PUT, byte-shaped like a real PMS's
@@ -1684,9 +1762,9 @@ pub(crate) fn lan_ipv4() -> Option<std::net::Ipv4Addr> {
 /// with several connections sends one `Connection[][uri]` pair each, in a row
 /// (`tests/fixtures/pms_announce_connections_s1422.json`).
 fn announce(claim: &SharedClaim, token: &str, machine: &str, url: &str, name: &str, version: &str) -> Result<(), String> {
-    let url = with_lan(url);
+    let url = connections(url);
     if url.is_empty() {
-        return Err("no address to announce yet: no private network address".to_string());
+        return Err("no address to announce yet".to_string());
     }
     let mut pairs = url
         .split(',')
@@ -1788,7 +1866,7 @@ pub(crate) fn settle_after_provider(plextv: Arc<PlexTv>) {
             };
             // Only a list read that leaves rex out: a refused token, plex.tv down or no address to
             // announce is the heartbeat's to report, not three more failures per provider call.
-            if with_lan(&beat.url).is_empty() || is_visible(&plextv.claim, &token, &beat.machine) != Ok(false) {
+            if connections(&beat.url).is_empty() || is_visible(&plextv.claim, &token, &beat.machine) != Ok(false) {
                 return;
             }
             match beat.beat(&plextv.claim) {
@@ -1804,7 +1882,7 @@ pub(crate) fn settle_after_provider(plextv: Arc<PlexTv>) {
 /// and anew if the provider ever names the server differently.
 pub(crate) fn start_heartbeat(plextv: Arc<PlexTv>, interval: u64) {
     if let Some(beat) = plextv.beat.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).as_ref() {
-        info!("heartbeat every {interval}s for machine {} -> {}", beat.machine, with_lan(&beat.url));
+        info!("heartbeat every {interval}s for machine {} -> {}", beat.machine, connections(&beat.url));
     }
     let claim = Arc::clone(&plextv.claim);
     let _ = thread::Builder::new()
@@ -1814,8 +1892,8 @@ pub(crate) fn start_heartbeat(plextv: Arc<PlexTv>, interval: u64) {
             let mut waiting = false;
             loop {
                 let beat = plextv.beat.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone();
-                // Nothing yet: no --announce-url, rex-direct not answered, no private address.
-                let Some(beat) = beat.filter(|beat| !with_lan(&beat.url).is_empty()) else {
+                // Nothing yet: no configured or usable interface address.
+                let Some(beat) = beat.filter(|beat| !connections(&beat.url).is_empty()) else {
                     thread::sleep(Duration::from_secs(interval));
                     continue;
                 };
@@ -1825,7 +1903,7 @@ pub(crate) fn start_heartbeat(plextv: Arc<PlexTv>, interval: u64) {
                 // 2026-09-11 claim answer the account token from ever being written.
                 let Some(token) = claim_token(&claim) else {
                     if !std::mem::replace(&mut waiting, true) {
-                        info!("waiting for a claim before announcing {}: copy a code from https://www.plex.tv/claim and POST it to /myplex/claim?token=<code> at rex's LAN IP", with_lan(&beat.url));
+                        info!("waiting for a claim before announcing {}: copy a code from https://www.plex.tv/claim and POST it to /myplex/claim?token=<code> at rex's LAN IP", connections(&beat.url));
                     }
                     thread::sleep(Duration::from_secs(interval));
                     continue;
@@ -2520,6 +2598,7 @@ impl PlexTv {
     /// The account threads `main()` starts for a claimed server, and a claim starts.
     pub(crate) fn start_account(&self, runtime: &SharedRuntime) {
         self.refresh.start(Arc::clone(&self.claim), Arc::clone(runtime));
+        republish_daily(Arc::clone(&self.claim), Arc::clone(runtime));
         if let Some(sync) = &self.sync {
             sync.start(Arc::clone(&self.claim), Arc::clone(runtime));
         }
@@ -2850,6 +2929,45 @@ impl super::Runtime {
         }
         true
     }
+}
+
+/// `REX_CLAIM`: the claim code an unclaimed start redeems by itself, for a container whose setup
+/// page takes an environment variable but whose owner cannot reach rex from its own networks
+/// (`local_request` refuses a claim through a reverse proxy).
+///
+/// Each code goes to plex.tv once, ever. The variable outlives the code by months and a container
+/// restarts on its own, and repeated exchanges are what reset the account's tokens on 2026-09-11:
+/// so the attempt is written down before it is made, and a code whose attempt cannot be written
+/// down is not sent. However it ends rex runs on, as an exit would be restarted into this again.
+pub(super) fn claim_on_start(runtime: &SharedRuntime, code: &str) {
+    use sha2::{Digest, Sha256};
+    if !code.starts_with("claim-") {
+        warning!("REX_CLAIM is not a claim code, so rex stays unclaimed: copy one from https://www.plex.tv/claim, it starts with claim-");
+        return;
+    }
+    let (claim, placeholder) = {
+        let guard = runtime.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        (Arc::clone(&guard.plextv.claim), super::placeholder_machine(&guard.machine))
+    };
+    if placeholder {
+        warning!("REX_CLAIM is not used: the catalog's machineIdentifier is a placeholder; seed a new catalog with rex catalog --seed");
+        return;
+    }
+    let digest = format!("{:x}", Sha256::digest(code.as_bytes()));
+    {
+        let mut state = claim.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        if state.tried_claim.as_deref() == Some(&digest) {
+            warning!("REX_CLAIM holds a code rex already used, so rex stays unclaimed: copy a new one from https://www.plex.tv/claim and start rex with it within five minutes");
+            return;
+        }
+        state.tried_claim = Some(digest);
+        if !state.save() {
+            error!("REX_CLAIM is not used: rex could not write claim_state.json, where a claim is kept");
+            return;
+        }
+    }
+    info!("claiming with the code in REX_CLAIM");
+    finish_claim(runtime, code, "");
 }
 
 /// The half of `do_claim` that talks to plex.tv, run by `handle_connection` after the

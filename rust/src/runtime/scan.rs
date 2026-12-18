@@ -166,6 +166,23 @@ pub(super) fn placed_tmdb_episode(placed: Option<&Value>) -> Option<i64> {
     placed?.get("tmdb_episode")?.as_i64().filter(|id| *id > 0)
 }
 
+/// Every id its source placed a file's episode by, as Plex's agent writes them in a Guid:
+/// `tmdb://`, `tvdb://`, `imdb://`.
+pub(super) fn placed_episode_guids(placed: Option<&Value>) -> Vec<String> {
+    let Some(placed) = placed else { return Vec::new() };
+    let mut out = Vec::new();
+    if let Some(id) = placed_tmdb_episode(Some(placed)) {
+        out.push(format!("tmdb://{id}"));
+    }
+    if let Some(id) = placed.get("tvdb_episode").and_then(Value::as_i64).filter(|id| *id > 0) {
+        out.push(format!("tvdb://{id}"));
+    }
+    if let Some(id) = placed.get("imdb_episode").and_then(Value::as_str).filter(|id| id.starts_with("tt")) {
+        out.push(format!("imdb://{id}"));
+    }
+    out
+}
+
 /// What a row or an item is identified by: the `kind` and ids its source placed it with, or a TMDB
 /// id a person set by hand at the source, read as its library's kind ("movie" or "show"). Answers
 /// ("movie" or "show", TMDB id, IMDb id); None for anything else, an IMDb or TVDB id without a
@@ -219,7 +236,15 @@ pub(super) fn name_release(plan: &Library, arrivals: &mut [Arrival]) {
     let show = plan.kind == "show";
     let source = if placed.is_some() { "placed" } else { "set by hand" };
     let release = first.release.clone();
-    let identity = identify::placed(plex.map(|p| p as &dyn PlexSource), kind, tmdb_id, imdb.as_deref());
+    let mut identity = identify::placed(plex.map(|p| p as &dyn PlexSource), kind, tmdb_id, imdb.as_deref());
+    let newer = |row: &mut Value| {
+        if let Some(agent) = plan.plex.as_deref() {
+            agent.newer_description(&plan.language, row);
+        }
+    };
+    if let Some(row) = identity.row.as_mut() {
+        newer(row);
+    }
     let report = json!({"source": source, "imdb": identity.imdb, "tmdb": identity.tmdb, "plex": identity.plex});
     let named = identity.tmdb.map(|id| format!("tmdb:{id}")).or_else(|| identity.imdb.clone()).unwrap_or_default();
     info!("FEED identified {release:?} -> {} {named} ({source})", identity.kind);
@@ -235,25 +260,30 @@ pub(super) fn name_release(plan: &Library, arrivals: &mut [Arrival]) {
         .map(|imdb| json!({"id": format!("imdb://{imdb}")}))
         .chain(identity.tmdb.iter().map(|id| json!({"id": format!("tmdb://{id}")})))
         .collect();
-    let seasons = match (show, plex, identity.plex.as_deref()) {
+    let mut seasons = match (show, plex, identity.plex.as_deref()) {
         (true, Some(p), Some(guid)) => identify::plex_children_rows(p, guid),
         _ => HashMap::new(),
     };
+    seasons.values_mut().for_each(newer);
     let title = identity.title.clone().unwrap_or_else(|| release.clone());
     let mut episodes: HashMap<String, HashMap<String, Value>> = HashMap::new();
     for arrival in arrivals.iter_mut() {
         // Numbers its source placed the file on are TMDB's, which Plex's agent keeps; any other
         // is rex's own file order and names no row of Plex's.
         let pushed = placed_numbers(arrival.extra.get("_placed")).filter(|_| show);
-        let tmdb_episode = placed_tmdb_episode(arrival.extra.get("_placed")).filter(|_| show);
+        let episode_ids: Vec<String> = if show { placed_episode_guids(arrival.extra.get("_placed")) } else { Vec::new() };
+        let tmdb_episode = (!episode_ids.is_empty()).then_some(0);
         let mut numbers = arrival.numbers.filter(|_| show);
         let mut meta = Map::new();
         meta.insert("title".to_string(), json!(title));
         meta.insert("summary".to_string(), json!(""));
         if let Some(described) = &identity.row {
-            let found = plex
+            let mut found = plex
                 .filter(|_| pushed.is_some() || tmdb_episode.is_some())
-                .and_then(|p| identify::plex_episode(p, &seasons, &mut episodes, tmdb_episode, pushed));
+                .and_then(|p| identify::plex_episode_by(p, &seasons, &mut episodes, &episode_ids, pushed));
+            if let Some((_, episode, _)) = found.as_mut() {
+                newer(episode);
+            }
             // Found by its TMDB id, the file is Plex's episode under Plex's numbers.
             if let Some((_, _, plex_numbers)) = found.as_ref().filter(|_| tmdb_episode.is_some()) {
                 numbers = Some(*plex_numbers);
@@ -292,6 +322,69 @@ pub(super) fn name_release(plan: &Library, arrivals: &mut [Arrival]) {
 pub(super) fn under(file: &str, folder: &str) -> bool {
     let folder = folder.trim_end_matches('/');
     file == folder || file.starts_with(&format!("{folder}/"))
+}
+
+/// What a person made of a Part survives its Media being built again from a new probe (a
+/// playlist's streams reordered, best variant first, since 613412ff; a live channel back from
+/// another mirror): each probed stream keeps its id and pick by ffprobe `index`, and the streams
+/// no probe made -- a subtitle uploaded, found by a search or sent by the source -- stay on the
+/// Part, a picked one still picked. Built again on its own, the Part lost them and every pick.
+fn keep_person_streams(old_part: &Value, media: &mut Value) {
+    let old = crate::catalog::part_streams(old_part).into_owned();
+    if old.is_empty() {
+        return;
+    }
+    let kind = |stream: &Value| stream.get("streamType").and_then(Value::as_i64);
+    let index = |stream: &Value| stream.get("index").and_then(Value::as_i64);
+    let Some(streams) = media.pointer_mut("/Part/0/Stream").and_then(Value::as_array_mut) else { return };
+    let probed = |stream: &&Value| index(stream).is_some() && stream.get("_content").is_none() && stream.get("_sourceSubtitle").is_none();
+    // Ids by index first, so a new stream's own id never takes one an old stream keeps.
+    let mut kept_ids = std::collections::HashSet::new();
+    let mut matched = vec![None; streams.len()];
+    for (at, stream) in streams.iter().enumerate() {
+        if let Some(before) = old.iter().filter(probed).find(|before| index(before) == index(stream) && kind(before) == kind(stream)) {
+            matched[at] = Some(before.clone());
+            if let Some(id) = before.get("id").and_then(Value::as_i64) {
+                kept_ids.insert(id);
+            }
+        }
+    }
+    let mut next = old.iter().chain(streams.iter()).filter_map(|s| s.get("id").and_then(Value::as_i64)).max().unwrap_or(0);
+    // What the person picked, by kind: an old stream's pick replaces the fresh defaults. The first
+    // audio stream was picked by the build itself, not by anyone, so it says nothing.
+    let id_of = |stream: &Value| stream.get("id").and_then(Value::as_i64);
+    let first_audio = old.iter().find(|s| kind(s) == Some(2)).and_then(id_of);
+    let picked: std::collections::HashSet<i64> = old.iter()
+        .filter(|s| s.get("selected").is_some_and(truthy))
+        .filter(|s| !(kind(s) == Some(2) && id_of(s) == first_audio))
+        .filter_map(kind).collect();
+    for (stream, before) in streams.iter_mut().zip(matched) {
+        let Some(object) = stream.as_object_mut() else { continue };
+        let own = object.get("streamType").and_then(Value::as_i64);
+        match &before {
+            Some(before) => {
+                if let Some(id) = before.get("id") {
+                    object.insert("id".to_string(), id.clone());
+                }
+            }
+            None => {
+                let id = object.get("id").and_then(Value::as_i64).unwrap_or(0);
+                if kept_ids.contains(&id) {
+                    next += 1;
+                    object.insert("id".to_string(), json!(next));
+                }
+            }
+        }
+        if own.is_some_and(|own| picked.contains(&own)) {
+            match before.as_ref().and_then(|b| b.get("selected")).filter(|s| truthy(s)) {
+                Some(selected) => object.insert("selected".to_string(), selected.clone()),
+                None => object.shift_remove("selected"),
+            };
+        }
+    }
+    for stream in old.iter().filter(|stream| !probed(stream)) {
+        streams.push(stream.clone());
+    }
 }
 
 impl Runtime {
@@ -365,13 +458,14 @@ impl Runtime {
     /// A server setting as `/:/prefs` reports it: a write, else the captured value.
     pub(super) fn server_pref(&self, id: &str) -> Option<Value> {
         self.prefs.get(id).cloned().or_else(|| {
-            load_json_sidecar(&self.catalog_path, "server_prefs.json")
-                .and_then(|rows| rows.as_array().cloned())
-                .and_then(|rows| {
-                    rows.into_iter()
-                        .find(|row| row.get("id").and_then(Value::as_str) == Some(id))
-                })
-                .and_then(|row| row.get("value").cloned())
+            // Even /identity reads LanNetworksBandwidth under the runtime lock.
+            // Copying all 172 settings twice held readers behind concurrent ratings.
+            shared_json_sidecar(&self.catalog_path, "server_prefs.json")?
+                .as_array()?
+                .iter()
+                .find(|&row| row.get("id").and_then(Value::as_str) == Some(id))?
+                .get("value")
+                .cloned()
         })
     }
 
@@ -789,9 +883,6 @@ impl Runtime {
         let file = &arrival.found.file;
         // zurg's mount lists a release's files flat in its directory, extras folders included.
         let directory = file.rsplit_once('/')?.0;
-        if self.file_held(arrival) {
-            return None;
-        }
         // In whichever library its release's title is: an extra is placed by nothing, so the
         // library its own path picks (Movies, for a release in a folder no library holds) need not
         // be its title's -- Motto To Love-Ru's NCOP went to Movies, its episodes to TV Shows.
@@ -808,8 +899,14 @@ impl Runtime {
             Some("episode") => parent.get("grandparentRatingKey").map(string_value)?,
             _ => key_of(parent)?,
         };
-        let parent = self.catalog.get(&parent_key)?.clone();
-        let index = self.extras_of(&parent_key).into_iter().map(super::clip_index).max().unwrap_or(0) + 1;
+        self.add_clip_to(plan, arrival, extra_type, &parent_key, None)
+    }
+
+    pub(super) fn add_clip_to(&mut self, plan: &Library, arrival: &Arrival, extra_type: i64, parent_key: &str, title: Option<&str>) -> Option<String> {
+        let file = &arrival.found.file;
+        if self.file_held(arrival) { return None; }
+        let parent = self.catalog.get(parent_key)?.clone();
+        let index = self.extras_of(parent_key).into_iter().map(super::clip_index).max().unwrap_or(0) + 1;
         let section = parent.get("librarySectionID").map(string_value).unwrap_or_else(|| plan.key.clone());
         let film = Library { key: section, kind: "movie".to_string(), title: plan.title.clone(), language: plan.language.clone(), plex: None };
         let mut clip = self.leaf_for(&film, arrival, None)?;
@@ -819,7 +916,7 @@ impl Runtime {
         }
         let name = file.rsplit('/').next().unwrap_or_default();
         object.insert("type".to_string(), json!("clip"));
-        object.insert("title".to_string(), json!(stem(name)));
+        object.insert("title".to_string(), json!(title.unwrap_or_else(|| stem(name))));
         object.insert("index".to_string(), json!(index));
         object.insert("subtype".to_string(), json!(extra_subtype(extra_type)));
         object.insert("art".to_string(), parent.get("art").cloned().unwrap_or(Value::Null));
@@ -834,11 +931,11 @@ impl Runtime {
         self.catalog.add(clip);
         // The parent's `primaryExtraKey` is its lowest-index trailer's key (`clip_extras`).
         let trailer = self
-            .extras_of(&parent_key)
+            .extras_of(parent_key)
             .into_iter()
             .find(|row| row.get("extraType").and_then(Field::as_i64) == Some(1))
             .and_then(|row| row.get("key").cloned());
-        if let (Some(trailer), Some(row)) = (trailer, self.catalog.get_mut(&parent_key).and_then(Value::as_object_mut)) {
+        if let (Some(trailer), Some(row)) = (trailer, self.catalog.get_mut(parent_key).and_then(Value::as_object_mut)) {
             row.insert("primaryExtraKey".to_string(), trailer);
         }
         self.dirty = true;
@@ -969,6 +1066,7 @@ impl Runtime {
             if let Some(prefs) = &self.track_prefs {
                 mediainfo::select_media_tracks(&mut media, prefs);
             }
+            keep_person_streams(&part, &mut media);
             if let Some(object) = self.catalog.get_mut(&key).and_then(Value::as_object_mut) {
                 match media.get("duration") {
                     Some(duration) => object.insert("duration".to_string(), duration.clone()),
@@ -1524,6 +1622,21 @@ mod tests {
         assert_eq!(meta["_season_guid"], "plex://season/602e67d31d3358002c411c37");
         assert_eq!(meta["guid"], "plex://episode/5d9c0ab4705e7a001e6d4a2b");
         assert_eq!((meta["_season"].clone(), meta["_episode"].clone()), (json!(5), json!(7)));
+        // What `title_now` last read for a guid outranks the kept match and children answers: a
+        // push that identifies a row again takes the artwork the agent names now.
+        let kept = super::super::diskcache::DiskCache::open(&dir.join("plex_cache.json"));
+        for (id, thumb) in [("5d7768279ab5440020ad6e0e", "poster"), ("602e67d31d3358002c411c37", "season"), ("5d9c0ab4705e7a001e6d4a2b", "still")] {
+            let now = json!({"MediaContainer": {"Metadata": [{"thumb": format!("https://metadata-static.plex.tv/f/{thumb}.jpg")}]}});
+            kept.put(&format!("GET /library/metadata/{id} "), &now);
+        }
+        let mut movie = vec![film()];
+        name_release(&plan("movie"), &mut movie);
+        assert_eq!(movie[0].meta.as_ref().unwrap()["_poster_url"], "https://metadata-static.plex.tv/f/poster.jpg");
+        let mut episode = vec![american_dad()];
+        name_release(&plan("show"), &mut episode);
+        let meta = episode[0].meta.clone().unwrap();
+        assert_eq!((meta["_season_poster"].clone(), meta["_art_url"].clone()),
+                   (json!("https://metadata-static.plex.tv/f/season.jpg"), json!("https://metadata-static.plex.tv/f/still.jpg")));
         // A movie library's release that is a show is not forced into a movie.
         let mut wrong = vec![american_dad()];
         name_release(&plan("movie"), &mut wrong);
@@ -1573,6 +1686,36 @@ mod tests {
         assert_eq!(field(&runtime, "112196", "guid"), "plex://season/76543210fedcba9876543210");
         assert_eq!(field(&runtime, "112196", "_poster_url"), poster);
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn one_server_preference_costs_less_than_copying_all_the_settings() {
+        // Every /identity reads LanNetworksBandwidth under the same lock as a rating.
+        // Compare with the cost on this machine of copying the recorded settings once.
+        let mut runtime = Runtime::load(RuntimeOptions {
+            catalog: PathBuf::from("../tests/catalog_ui.json"),
+            state: Some(PathBuf::new()),
+            ..RuntimeOptions::default()
+        }).unwrap();
+        let id = "LanNetworksBandwidth";
+        let document = shared_json_sidecar(&runtime.catalog_path, "server_prefs.json").unwrap();
+        let setting = document.as_array().unwrap().iter().find(|row| row["id"] == id).unwrap();
+        assert_eq!(runtime.server_pref(id).as_ref(), setting.get("value"));
+        let fastest = |read: &dyn Fn() -> Value| {
+            (0..3).map(|_| {
+                let start = std::time::Instant::now();
+                for _ in 0..20 {
+                    std::hint::black_box(read());
+                }
+                start.elapsed()
+            }).min().unwrap()
+        };
+        let single = fastest(&|| runtime.server_pref(id).unwrap());
+        let all = fastest(&|| (*document).clone());
+        assert!(single * 2 < all, "one setting {single:?}, whole table {all:?}");
+        runtime.prefs.insert(id.into(), json!("10.0.0.0/8"));
+        assert_eq!(runtime.server_pref(id), Some(json!("10.0.0.0/8")));
+        assert_eq!(runtime.server_pref("missing-setting"), None);
     }
 
     #[test]

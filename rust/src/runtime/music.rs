@@ -1451,6 +1451,7 @@ impl Runtime {
             sidecar: None,
             vobsub: None,
             text_burn: None,
+            soft_subtitle: None,
             incomplete_segments: false,
             copyts: false,
             segment_length_ms: Some(1000),
@@ -1464,6 +1465,7 @@ impl Runtime {
             tone_mapping: None,
             boost_dialog: false,
             normalize_loudness: false,
+            playout: None,
         })
     }
 

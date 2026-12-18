@@ -169,6 +169,51 @@ pub(super) fn sha1_hex(body: &[u8]) -> String {
         .collect()
 }
 
+/// The query parameters a picked url carries a credential in: what the log masks by name.
+const TOKEN_PARAMETERS: [&str; 4] = ["x-plex-token", "token", "access_token", "auth_token"];
+
+/// A picked url without what authenticates it (card 859): its userinfo and token-named query
+/// parameters dropped, and a token still inside it (a nested `url=`) masked as the log masks it.
+pub(super) fn without_credentials(url: &str) -> String {
+    let (base, query) = url.split_once('?').map_or((url, None), |(base, query)| (base, Some(query)));
+    let mut bare = match base.split_once("://") {
+        Some((scheme, rest)) => {
+            let (authority, path) = rest.find('/').map_or((rest, ""), |at| rest.split_at(at));
+            format!("{scheme}://{}{path}", authority.rsplit_once('@').map_or(authority, |(_, host)| host))
+        }
+        None => base.to_string(),
+    };
+    let kept: Vec<&str> = query
+        .unwrap_or_default()
+        .split('&')
+        .filter(|pair| {
+            let name = percent_decode(pair.split('=').next().unwrap_or_default()).to_ascii_lowercase();
+            !pair.is_empty() && !TOKEN_PARAMETERS.contains(&name.as_str())
+        })
+        .collect();
+    if !kept.is_empty() {
+        bare = format!("{bare}?{}", kept.join("&"));
+    }
+    super::logging::redact_tokens(&bare)
+}
+
+/// Whether a stored url carries a credential: whatever the log would mask in it.
+pub(super) fn carries_credentials(url: &str) -> bool {
+    super::logging::redact_tokens(url) != url
+}
+
+/// A row's own picks that may carry a credential stored by a build before card 859: the urls
+/// a person picked (the field locked, `set_artwork`) and their copies.
+pub(super) fn picked_with_credentials(row: &Value) -> Vec<&'static str> {
+    let Some(object) = row.as_object() else { return Vec::new() };
+    [("thumb", ["_poster_url", "_thumbFor", "_poster_agent"]), ("art", ["_art_url", "_artFor", "_art_agent"])]
+        .into_iter()
+        .filter(|(field, _)| super::edit::field_locked(object, field))
+        .flat_map(|(_, names)| names)
+        .filter(|name| object.get(*name).and_then(Value::as_str).is_some_and(carries_credentials))
+        .collect()
+}
+
 impl Runtime {
     fn parent_of(&self, row: &Value, field: &str) -> Option<Value> {
         row.get(field)
@@ -191,7 +236,7 @@ impl Runtime {
     /// one its path was minted for (`_thumbFor`, `_artFor`) gets a new version, handed down
     /// to its children. A row that never recorded one is stamped once where the library is
     /// kept (`--state`): its cached artwork predates this and may be stale.
-    pub(super) fn restamp_artwork(&mut self) {
+    pub(super) fn restamp_artwork(&mut self) -> bool {
         // (`artwork_writes` decides it for each row; a start's restore asks it as it reads.)
         let touched = self.catalog.take_touched();
         let keys: Vec<String> = if touched.all {
@@ -203,7 +248,10 @@ impl Runtime {
         let stamp = now();
         let mut cascade = Vec::new();
         let mut wrote = false;
+        let mut dropped = false;
         for key in keys {
+            dropped |= self.drop_pick_credentials(&key);
+            wrote |= dropped;
             let Some(row) = self.catalog.get(&key) else {
                 continue;
             };
@@ -240,6 +288,7 @@ impl Runtime {
         if wrote {
             self.dirty = true;
         }
+        dropped
     }
 
     /// Re-derive every borrowed artwork field under a row whose artwork changed
@@ -428,6 +477,64 @@ impl Runtime {
         Response::empty(200)
     }
 
+    /// What a pick by url stores (card 859). A url carrying a credential (a token, a password)
+    /// kept it in the state file and in every row a client reads, long after the request. A
+    /// real PMS keeps the picture it fetched for a pick, not the url: plexlab's
+    /// `user_thumb_url` for a TMDB poster picked by `PUT .../poster?url=` is
+    /// `metadata://posters/tv.plex.agents.movie_<sha1>` (read 2026-11-27), as a `POST
+    /// .../posters?url=` keeps `upload://posters/<sha1>`. So such a url is fetched now, while it
+    /// still holds its credential (public addresses only, as the POST), and its bytes kept under
+    /// the url without it, which is what is stored and served. A url with none is kept as it is:
+    /// the picker's `selected` compares it with the agent's candidates.
+    pub(super) fn kept_pick(&mut self, chosen: String) -> String {
+        if !carries_credentials(&chosen) {
+            return chosen;
+        }
+        let bare = without_credentials(&chosen);
+        let remote = ["http://", "https://"].iter().any(|scheme| chosen.get(..scheme.len()).is_some_and(|head| head.eq_ignore_ascii_case(scheme)));
+        if let Some((bytes, kind)) = remote.then(|| super::transcoder::fetch_remote_image(&chosen, None)).flatten() {
+            self.uploads.insert(bare.clone(), bytes, kind);
+        }
+        bare
+    }
+
+    /// Card 859's cleanup of rows a build before it stored: each pick's credential dropped where
+    /// it is kept. The picture is not fetched (a start waits on no host); a pick that needed its
+    /// credential to load is picked again.
+    pub(super) fn drop_pick_credentials(&mut self, key: &str) -> bool {
+        let names = self.catalog.get(key).map(picked_with_credentials).unwrap_or_default();
+        // `get_mut` marks the row touched: asked for every row, it re-queued every row the
+        // last pass walked, and each request walked them again (1.4 s on a Core 2 Duo, 2026-11-29).
+        if names.is_empty() {
+            return false;
+        }
+        let Some(object) = self.catalog.get_mut(key).and_then(Value::as_object_mut) else {
+            return false;
+        };
+        for name in names {
+            if let Some(url) = object.get(name).and_then(Value::as_str).map(without_credentials) {
+                object.insert(name.to_string(), json!(url));
+            }
+        }
+        true
+    }
+
+    /// The same cleanup for playlists' and collections' picks, kept beside the rows.
+    pub(super) fn drop_list_pick_credentials(&mut self) -> bool {
+        let mut dropped = false;
+        let lists = self.edits.values_mut().chain(self.collections.values_mut().map(|collection| &mut collection.extra));
+        for columns in lists {
+            for (name, value) in columns.iter_mut() {
+                if let Some(url) = value.as_str().filter(|url| name.ends_with("_url") && carries_credentials(url)) {
+                    *value = json!(without_credentials(url));
+                    dropped = true;
+                }
+            }
+        }
+        self.dirty |= dropped;
+        dropped
+    }
+
     /// `PUT /library/metadata/{id}/{poster,art}?url=` -- pick one (cycles 14, 27).  The
     /// response body is the row's new versioned path.
     pub(super) fn set_artwork(
@@ -446,6 +553,7 @@ impl Runtime {
         let Some(mut row) = self.catalog.get(key).cloned() else {
             return Response::error(404, "rex: not found");
         };
+        let chosen = self.kept_pick(chosen);
         let field = if kind == "posters" { "thumb" } else { "art" };
         let private = if kind == "posters" {
             "_poster_url"
@@ -664,6 +772,258 @@ fn minted_for_sources(object: &mut serde_json::Map<String, Value>) {
     for (source, mark) in [("_poster_url", "_thumbFor"), ("_art_url", "_artFor")].into_iter().chain(assets) {
         let from = object.get(source).filter(|value| !value.is_null()).cloned().unwrap_or(json!(""));
         object.insert(mark.to_string(), from);
+    }
+}
+
+/// The artwork Plex's agent names a row by, each with the path the row serves it at and the lock
+/// a person's pick sets: what `ask_agent_again` replaces.
+const AGENT_ARTWORK: [(&str, &str, &str); 5] = [
+    ("_poster_url", "thumb", "thumb"),
+    ("_art_url", "art", "art"),
+    ("_theme_url", "theme", "theme"),
+    ("_clearLogo_url", "_clearLogo", "clearLogo"),
+    ("_squareArt_url", "_squareArt", "squareArt"),
+];
+
+/// The agent's artwork urls `row` holds, one string: what a failed fetch was read from.
+pub(super) fn agent_urls(row: &Value) -> String {
+    AGENT_ARTWORK.map(|(field, _, _)| row.get(field).map(string_value).unwrap_or_default()).join(" ")
+}
+
+/// Plex's agent replaces a title's artwork, and the url rex kept from it stops answering
+/// (Funny Money's gracenote poster and background 403'd on 2026-11-17 while the agent named
+/// new ones): a row's artwork asked of the agent again by its guid, past `plex_cache.db`, for
+/// a Refresh Metadata and for its artwork whose fetch failed (`dead`, the urls `agent_urls` read
+/// then: once per start for the urls a row holds, so a url the agent still names is not asked for on
+/// every view, and ten minutes on when the agent gave no answer). Only artwork the row serves itself, from a url the agent gave or from none, is set:
+/// a season keeps a copy of its show's background (`hierarchy::fill_season`) and serves the
+/// show's, and the agent's answer for a season or episode names a background anyway (a real
+/// library's, 2026-11-19; replacing the copy rewrote 12 Monkeys' four seasons for nothing). What a person picked (locked) or uploaded (`upload://`) stays;
+/// `restamp_artwork` gives a new url new paths. Each is asked as plexlab's refresh asks it
+/// (`refresh_query`): a show and then each season it holds with a guid, a season's episodes
+/// taken from its answer, never asked on their own. A real PMS keeps the images it downloaded when it matched, so
+/// it never meets a dead url: the failed fetch's ask is rex's own.
+pub(super) fn spawn_ask_agent_again(shared: &SharedRuntime, keys: Vec<String>, dead: Option<String>) {
+    let shared = Arc::clone(shared);
+    let _ = std::thread::Builder::new().name("agent-artwork".to_string()).spawn(move || ask_agent_again(&shared, keys, dead));
+}
+
+/// Seconds a failed fetch waits to ask an agent that gave no answer again: ten minutes, the feed's
+/// blank-tile pass. `REX_AGENT_ARTWORK_RETRY_S` shortens it for the suite.
+fn agent_retry_after() -> i64 {
+    std::env::var("REX_AGENT_ARTWORK_RETRY_S").ok().and_then(|seconds| seconds.parse().ok()).filter(|seconds| *seconds > 0).unwrap_or(600)
+}
+
+/// The query plexlab's PMS asked the agent's item with on a `PUT .../refresh` (2026-11-26,
+/// `tests/fixtures/refresh_s1434.json`): a film's beside its `/extras`, which rex takes nothing
+/// from and does not ask; a show's beside its `/extras` too, its seasons inside; a season's with
+/// its episodes inside. An episode's refresh was not measured: it is asked bare, as before.
+fn refresh_query(kind: &str) -> &'static str {
+    match kind {
+        "movie" => "excludeElements=Collection&includeReviews=1&updating=1",
+        "show" => "episodeOrder=tmdbAiring&includeChildren=1&updating=1",
+        "season" => "includeChildren=1&updating=1",
+        _ => "",
+    }
+}
+
+/// The agent's id of a row it can be asked about: a film, show, season or episode with Plex's guid.
+pub(super) fn agent_id(row: &Value) -> Option<(&str, &str)> {
+    let kind = row.get("type").and_then(Value::as_str).filter(|kind| matches!(*kind, "movie" | "show" | "season" | "episode"))?;
+    let id = row.get("guid").and_then(Value::as_str)?.strip_prefix("plex://")?.strip_prefix(kind)?.strip_prefix('/')?;
+    Some((kind, id))
+}
+
+/// What a row takes from the agent's answer for it: the artwork urls it names, for artwork the row
+/// serves itself, and its scores. Whether anything changed.
+fn take_answer(object: &mut Map<String, Value>, key: &str, title: &Value) -> bool {
+    let said: HashMap<&str, Value> = crate::metadata::agent_fields(title, "movie")
+        .into_iter()
+        .filter_map(|(field, value)| Some((field, value?)))
+        .chain([("_poster_url", title.get("thumb").cloned()), ("_art_url", title.get("art").cloned())].into_iter().filter_map(|(field, value)| Some((field, value?))))
+        .collect();
+    let mut gave = false;
+    let own = format!("/library/metadata/{key}/");
+    for (field, path, lock) in AGENT_ARTWORK {
+        let Some(url) = said.get(field).filter(|url| url.as_str().is_some_and(|url| !url.is_empty())) else {
+            continue;
+        };
+        // The agent's url, or none yet (the tile a title with no poster draws): never an upload.
+        let agents = object.get(field).and_then(Value::as_str).is_none_or(|stored| stored.is_empty() || stored.starts_with("http"));
+        // A film or show with no theme, logo or square art yet has no path for one: it takes
+        // its own when the url comes (`artwork_writes`). A borrowed path is another row's.
+        let serves = match object.get(path).and_then(Value::as_str) {
+            Some(served) => served.starts_with(&own),
+            None => !matches!(path, "thumb" | "art") && matches!(object.get("type").and_then(Value::as_str), Some("movie" | "show")),
+        };
+        if agents && serves && !super::edit::field_locked(object, lock) && object.get(field) != Some(url) {
+            object.insert(field.to_string(), url.clone());
+            gave = true;
+        }
+    }
+    if gave {
+        info!("ARTWORK {key} -- Plex's agent names new artwork");
+    }
+    // plexlab's passes over its library (the item request a refresh sends) took the agent's new
+    // scores: Big Buck Bunny's Rotten Tomatoes 5.4 became 5.3 and Firefly's TMDB 8.3 8.4 on
+    // 2026-11-12 (findings, "Ratings"). A season shows none.
+    let kind = object.get("type").and_then(Value::as_str).filter(|kind| matches!(*kind, "movie" | "show" | "episode")).map(str::to_string);
+    if let Some(kind) = kind {
+        if crate::metadata::put_ratings(object, crate::metadata::ratings(title, &kind), super::edit::field_locked) {
+            gave = true;
+            info!("REFRESH {key} -- Plex's agent gives new ratings");
+        }
+    }
+    gave
+}
+
+/// A title plexlab's refresh saved: its `updatedAt` the second the refresh was sent, and every
+/// artwork path it serves itself that version, changed or not (Firefly's poster, background,
+/// theme, clear logo and square art all took 1795735386 with its cast alone changed, its locked
+/// Big Buck Bunny poster too on 2026-11-25). Its seasons and episodes show its new paths where
+/// they borrow them (`cascade_artwork_from`) and keep their own `updatedAt`.
+fn stamp_refreshed(object: &mut Map<String, Value>, key: &str, at: i64) {
+    let own = format!("/library/metadata/{key}/");
+    for field in ["thumb", "art", "theme", "_clearLogo", "_squareArt"] {
+        let Some((leaf, version)) = object.get(field).and_then(Value::as_str).filter(|path| path.starts_with(&own)).and_then(|path| path.rsplit_once('/')) else {
+            continue;
+        };
+        // Never the version it had: a pick the same second.
+        let version = at.max(version.parse::<i64>().unwrap_or(0) + 1);
+        let path = format!("{leaf}/{version}");
+        object.insert(field.to_string(), json!(path));
+    }
+    object.insert("updatedAt".to_string(), json!(at));
+    // The paths are the artwork's now: `restamp_artwork` mints none again.
+    minted_for_sources(object);
+}
+
+fn ask_agent_again(shared: &SharedRuntime, keys: Vec<String>, dead: Option<String>) {
+    // plexlab stamps what a refresh saved with the second it was sent (Season 1 1795735334, Firefly
+    // 1795735386: each its PUT's), however long the agent takes to answer.
+    let at = now();
+    let refresh = dead.is_none();
+    // -- under the lock: which rows, by their guid ---------------------------------------------
+    let (plex, asked) = {
+        let mut guard = feed::lock(shared);
+        let runtime = &mut *guard;
+        let Some(plex) = runtime.plex.clone() else {
+            drop(guard);
+            return notify_refreshed(shared, &keys, refresh);
+        };
+        let mut asked = Vec::new();
+        for key in &keys {
+            let Some(row) = runtime.catalog.get(key) else {
+                continue;
+            };
+            // A show's refresh asks the show, then each season it holds with a guid (plexlab's
+            // Firefly: the show, its matched Season 1; Season 2, matched to nothing, not asked).
+            let mut rows = vec![(key.clone(), row.clone())];
+            if refresh && row.get("type").and_then(Value::as_str) == Some("show") {
+                rows.extend(runtime.children(key).into_iter().filter_map(|season| Some((key_of(&season)?, season))));
+            }
+            for (key, row) in rows {
+                let Some((kind, id)) = agent_id(&row) else {
+                    continue;
+                };
+                let (kind, id, language) = (kind.to_string(), id.to_string(), runtime.row_language(&row));
+                // Once for the urls the row holds: a push that identifies it again can put back older
+                // ones, and those are asked about again.
+                let urls = agent_urls(&row);
+                // A refresh gave the row other urls since the fetch failed: those are not known dead.
+                if dead.as_ref().is_some_and(|failed| *failed != urls) {
+                    continue;
+                }
+                let mark = format!("{key} {urls}");
+                if refresh {
+                    asked.push((key, mark, kind, id, language));
+                } else if runtime.agent_artwork_asked.get(&mark).is_none_or(|again| *again <= now()) {
+                    runtime.agent_artwork_asked.insert(mark.clone(), i64::MAX);
+                    asked.push((key, mark, kind, id, language));
+                }
+            }
+        }
+        (plex, asked)
+    };
+    // -- off the lock: the agent, now --------------------------------------------------------
+    let (mut found, mut unanswered) = (Vec::new(), Vec::new());
+    for (key, mark, kind, id, language) in asked {
+        match plex.title_now(&language, &id, refresh_query(&kind)) {
+            Some(Some((title, changed))) => found.push((key, format!("plex://{kind}/{id}"), title, changed)),
+            // A season the agent names nothing for: a show's next is asked still.
+            Some(None) if refresh => {}
+            // A refresh asks nothing more of an agent that gave no answer (a show's next season).
+            None if refresh => break,
+            _ => unanswered.push(mark),
+        }
+    }
+    // -- under the lock: apply ---------------------------------------------------------------
+    let mut guard = feed::lock(shared);
+    // No answer (offline, unclaimed): a failed fetch asks again ten minutes on, not on the next
+    // view. Dropping the mark made every view of every dead tile ask while the agent answered 503
+    // (five rows, three rounds of views: 15 asks, 2026-11-26), and an outage fails every fetch.
+    let again = now() + agent_retry_after();
+    for mark in unanswered {
+        guard.agent_artwork_asked.insert(mark, again);
+    }
+    let (mut given, mut stamped) = (false, Vec::new());
+    for (key, guid, title, changed) in found {
+        // The row, and a season's episodes from the answer's own (`includeChildren=1`).
+        let mut rows = vec![(key.clone(), guid, title.clone())];
+        if guid_kind(&rows[0].1) == "season" {
+            let held: HashMap<String, String> = guard.children(&key).iter().filter_map(|episode| Some((episode.get("guid")?.as_str()?.to_string(), key_of(episode)?))).collect();
+            let children = title.pointer("/Children/Metadata").and_then(Value::as_array).cloned().unwrap_or_default();
+            rows.extend(children.into_iter().filter_map(|episode| {
+                let guid = episode.get("guid")?.as_str()?.to_string();
+                Some((held.get(&guid)?.clone(), guid, episode))
+            }));
+        }
+        for (key, guid, title) in rows {
+            // A Fix Match while the agent was asked: the answer is the old title's.
+            let Some(object) = guard.catalog.get_mut(&key).and_then(Value::as_object_mut).filter(|row| row.get("guid").and_then(Value::as_str) == Some(guid.as_str())) else {
+                continue;
+            };
+            given |= take_answer(object, &key, &title);
+            // plexlab's refresh saved a title whose answer was not the last one it was given, and
+            // moved nothing for one whose was (Big Buck Bunny, 2026-11-26 23:19).
+            if refresh && changed.contains(&guid) {
+                stamp_refreshed(object, &key, at);
+                stamped.push(key);
+            }
+        }
+    }
+    for key in &stamped {
+        guard.cascade_artwork_from(key);
+    }
+    if !stamped.is_empty() {
+        info!("REFRESH {} -- saved at {at}", stamped.join(", "));
+    }
+    // The refresh's frames once its answers are in: plexlab's last, the row's 5, comes after the
+    // agent answered and the row was saved, and Plex Web reads the row again on it.
+    if refresh {
+        for key in &keys {
+            guard.notify_refresh(key);
+        }
+    }
+    if given || !stamped.is_empty() {
+        guard.dirty = true;
+        let snapshot = guard.flush_state();
+        drop(guard);
+        write_or_log(snapshot);
+    }
+}
+
+fn guid_kind(guid: &str) -> &str {
+    guid.strip_prefix("plex://").and_then(|rest| rest.split_once('/')).map_or("", |(kind, _)| kind)
+}
+
+/// A refresh's frames when no agent is there to ask.
+fn notify_refreshed(shared: &SharedRuntime, keys: &[String], refresh: bool) {
+    if refresh {
+        let mut guard = feed::lock(shared);
+        for key in keys {
+            guard.notify_refresh(key);
+        }
     }
 }
 

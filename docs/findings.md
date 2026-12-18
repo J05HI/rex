@@ -1383,6 +1383,14 @@ non-numeric ratingKey is a **404**, and
 src when it CAN direct play, which is rex's only path -- is a **400** on both
 reference servers rather than the catch-all 404.
 
+**Direct play with a selected external subtitle, 2026-12-13.** Plex Web 4.147.1 on
+Chrome 158 requests the subtitle separately. The [captured request](../tests/fixtures/subtitles/plex_web_direct.json)
+on PMS 1.42.2.10156-f737b826c returned 400 before the playback decision. With a matching
+session decision and a selected English SRT beside a generated MP4, the same request
+returned 200 and a chunked ASS document as `application/octet-stream`. Offset 7 with
+`copyts=1` kept both original cues. The earlier unconditional 400 left the video playing
+with no visible text.
+
 #### The History page filters and sorts
 
 `/status/sessions/history/all` honours `accountID`, `deviceID`,
@@ -1759,8 +1767,8 @@ the fetched bytes through unchanged. The client gates those filters on a VERSION
 comparison (`imageFilters: "0.9.9.13"` in its feature table) and rex advertises
 1.42.2, so it does send them -- background art renders sharp and fully opaque where
 it should be blurred and dimmed. Recorded as a limitation, not a gap to be papered
-over. (Since 2026-11-17 an FFmpeg fits the picture and honours `format=png`; the filters still are
-not emulated: "The photo transcoder, measured".)
+over. An FFmpeg now fits the picture, honours `format=png` and dims a backdrop with the requested
+background. Blur remains unsupported. See "The photo transcoder, measured".
 
 #### An unknown SINGLE-segment path is a 200, not a 404
 
@@ -6180,13 +6188,27 @@ times; the write still answers 200 with an empty body and zero frames, and every
 `updatedAt` and `scannedAt` stay put. It is the container half of cycle 20's "an edit does
 not move `updatedAt`, an artwork write does" — clients cache a library keyed on that stamp.
 
-**A `PUT /library/metadata/{id}/refresh` does NOT move the row's `updatedAt`.** Four runs
-on a movie and four on a show, and the reference really ran the refresh, because it pushed
-its seven-frame sequence each time. Cycle 20 established that an artwork URL's version IS
-the row's `updatedAt`, so the two move together and neither does: rex stamped both, and
-every Refresh Metadata therefore told every client that an unchanged row's poster and
-background had changed. plexscratch is isolated from plex.tv, so what is established is
-that running the refresh sequence does not by itself stamp the row.
+**A `PUT /library/metadata/{id}/refresh` moves a row's `updatedAt` only when PMS reaches Plex's
+agent and the agent's answer for that title is not the last one it was given.** On plexscratch,
+isolated from plex.tv, four runs on a movie and four on a show left it where it was, and the
+reference really ran the refresh, because it pushed its seven-frame sequence each time. On plexlab
+(1.43.4, unclaimed, the agent reachable), 2026-11-26 (`tests/fixtures/refresh_s1434.json`): Big Buck
+Bunny's refresh at 23:19, its answer byte for byte the one of 03:19, moved nothing; Firefly's Season 1,
+last asked on 2026-09-12, moved with its three episodes; Firefly 52 s later moved, and its Season 1,
+asked again inside it with the same answer, did not. PMS's own log says which: "There was a change for
+metadata item N, saving" for exactly the rows that moved. A saved row takes the second the PUT was sent
+(1795735334, 1795735386; the frames read on, 1795735387) and every artwork path it serves itself
+takes that version, changed or not (Firefly's poster, background, theme, clear logo and square art
+with only its cast changed; Big Buck Bunny's locked poster on 2026-11-25); its seasons and episodes
+show the new paths where they borrow them and keep their own `updatedAt`. The library's `updatedAt`
+and `contentChangedAt` stay, and Recently Added (by `addedAt`) keeps its order. An old version's path
+still answers 200 with the row's current picture (The Train Job's still, replaced by the season's
+refresh). One move is unexplained: Big Buck Bunny's refresh at 2026-11-26 03:19 saved with an answer
+identical to the one of 23:33 the night before, with nothing written to the row between. Cycle 20
+established that an artwork URL's version IS the row's `updatedAt`. This entry first read "does NOT
+move", from plexscratch alone, then "every time", from those two Big Buck Bunny refreshes; rex now
+stamps as above (`artwork::stamp_refreshed`), comparing each title's answer with the one it kept
+(`plexmeta::title_now`), and an unreachable agent or one that gives no answer moves nothing.
 
 **A TEXT library preference is percent-decoded a SECOND time.** A wire `%2541` is `%41`
 after HTTP and stores `A`; a wire `%2525` stores `%25`, which is how the storage escaping
@@ -12077,6 +12099,21 @@ Two differences from the probe, not chased: the first stream (right after the cl
 carried a `notifyConnectivity` verdict, the restart's did (`reachability 0`, 1 s after its
 PUT); and the record's `localAddresses` is empty where the probe's held its address.
 
+**The server record is sent every 24 h, and `accessToken` lapses without it (2026-11-22).** The
+hour-long probe saw one `POST /servers.xml`; plexlab's `capture/outbound.jsonl` holds 94, one at
+each start and then every 24.0 h (2026-09-14 to 2026-11-16), each answered 422. rex sent it at a
+claimed start only. A production rex up since 2026-11-08 09:26 UTC was listed by
+`/api/v2/resources` with `accessToken: null` for every owner device by 2026-11-19 (presence
+true, connections listed, `/api/servers/{machine}` 200 with `updatedAt` the start's second; v1
+`/api/resources` still carried the device's own token). Plex for Apple TV flipped from 200 to
+401 mid-session at its next resources read, and Plex for iOS 2026.22.0 sent the literal
+`X-Plex-Token: null` (4 characters, read by a relay in front of rex), which the app shows as
+"Server is Offline". Clients that fall back to their own token (Plex Web, Android, the older iOS
+build) kept working. One restart's POST brought `accessToken` back within 30 s. How long
+plex.tv keeps publishing it after the last POST is between one and eleven days, not measured
+closer. rex now sends the record every 24 h with the libraries read at that moment
+(`plextv::republish_daily`).
+
 app.plex.tv on the Windows CDP browser browsed it and direct-played a movie over that
 connection (`location=wan`, ranged 206 part reads, 1920x1080, 36 s). What the client did on
 the way, read from Plex Web 4.162 and its console:
@@ -13177,6 +13214,51 @@ The same server's log masks every token: 112 of 112 `X-Plex-Token =>` values wer
 `x`. rex's request line and `requests.log` (Download Logs) now mask `X-Plex-Token` values the
 same way, plain or URL-encoded.
 
+That masked the request line only (2026-11-25, card 850): on 588d736d at INFO, with no
+`--verbose`, `ARTWORK fetch <url>` (a `/photo/:/transcode?url=` naming a url with its token, a
+poster POSTed by url, every remote artwork read) and `ARTWORK 1007 posters -> <url>` (a poster
+picked by url) wrote the token into stderr and Download Logs' `Plex Media Server.log`, and under
+`--verbose` `artwork fetch failed for <url>` wrote 80 characters of it, so a long token in part.
+Every line is now masked where it is logged (`logging::log`, the stderr, Download Logs and
+`filters=log` sink), with `unrouted.log` and `requests.log` masked again as the zip is made:
+`X-Plex-Token`, `token`, `access_token` and `auth_token` plain or percent-encoded once or more, the
+`X-Plex-Token` and `Authorization` headers and token-named JSON or XML values
+(`tests/test_log_redaction.py`). A log written before that keeps what it holds.
+
+Left over (card 859, 2026-11-27): a url's userinfo (`http://user:password@host`, plain or
+percent-encoded inside `url=`) is masked by the same sink, and rex-android's `redact()` checks the
+same table of spellings (`tests/fixtures/log_redaction_cases.json`, copied byte for byte into the
+app's tests). A provider link never reached the log: `unfollowed redirect to <url>` cannot happen,
+since only `open_here` (`--part-mode redirect`, which logs the host alone) stops at another origin,
+and a failed hop to one says only its address or host. The per-line cost of the mask is about 0.4 µs
+on an M-series Mac and 0.8 µs on the test host. A picture picked by url
+(`PUT .../{poster,art,clearLogo}?url=`) kept its token in the state file, the row's `Thumb` alternates
+(`includeAlternates=1`) and the Change Poster list; plexlab keeps a picked TMDB poster as `metadata://posters/tv.plex.agents.movie_<sha1>`
+(`user_thumb_url`, read 2026-11-27), the picture rather than the url, so a url carrying a credential
+is now fetched at the pick and kept under the url without it, and a start drops the credential from
+an older build's picks and rewrites the file (VACUUM), whose free pages and WAL otherwise kept the
+old bytes (`tests/test_pick_credentials.py`).
+
+A play queue's source (2026-12-07): the queue keeps the `uri` it was made from as the reference
+answers it in `playQueueSourceURI` -- the library path with its query, every reserved byte escaped
+(web-photos' `library://x/directory/%2Flibrary%2Fsections%2F10%2Fall%3FincludeCollections%3D1%26includeExternalMedia%3D1`),
+or another server's uri verbatim -- and the state file keeps the queue, so a token or password a
+client put in that `uri` went into `rex.db`. No recording has one there and none was made: the
+answer is left as it was while the queue lives (after a restart it is the kept source), and only what is saved drops the userinfo and token-named parameters (the
+picks' rule), inside the escaped path too, every other parameter and an ordinary source byte for
+byte. A start drops them from an older build's queues and rewrites the file as for the picks
+(`queue_source_credential_tests` in `runtime.rs`).
+
+On December 10 a disposable PMS 1.42.2 returned a dummy token in the queue source on both
+creation and read. The December 7 rex nightly kept the same token in its SQLite journal after a
+second queue from the same client replaced the first. Only the replacement was still in the live
+table. The recorded database and WAL are in `tests/fixtures/replaced_queue_s859`.
+
+The first start over an older writer compacts the live database and truncates its journal. An
+open reader can delay truncation. The server retries after the reader finishes and remembers a
+pending checkpoint across restarts. A save by a rolled-back binary marks the database for another
+cleanup on upgrade. Earlier backups and files set aside during import keep their original contents.
+
 ## Every install its own identity (2026-10-13)
 
 plexlab's outbound capture (1.43.4, 2026-09-12) shows what a real PMS sends as
@@ -13741,8 +13823,8 @@ turn and converted (directPlay=0, subtitles=auto) in four clients' own shapes
   download of a remote release). A restart's header differs only in its random segment and track UIDs,
   so the first one serves every run. A subtitle uploaded to rex is copied the same way, or burned
   for an MPEG-TS client.
-- Not built: Plex Web's `segments-subs` (its subtitle chunks). Plex Web gets the text burned instead
-  (2026-10-19, below), the row the reference writes for its ASS.
+- Plex Web's `segments-subs`: not built until 2026-12-07 ("Plex Web's soft SRT", below); until then
+  Plex Web got the text burned (2026-10-19, below), the row the reference writes for its ASS.
 - **Burning an embedded text subtitle without reading the release (2026-10-19).** Every client
   but the two apps still lost it. The `subtitles` filter reads its whole file before the first
   frame, and the releases on the production server are 30-67 GB remuxes. mkvmerge indexes every
@@ -16199,8 +16281,8 @@ urls, and pictures made for it and served on its own network: a 300x200 JPEG wit
   and 100. The value is read by its low seven bits: -1, 0, 128 and 256 are 75; 101, 127 and 255 are
   100; 129 is 1, 150 22, 200 72, 300 44. The grid tile was 18,273 bytes; at quality 10 4,107, at 90
   31,297, at 100 102,631; `format=png` 144,737.
-- `blur=20` blurred the tile (3,082 bytes); `opacity=50` and `background=ff0000` changed nothing on
-  an opaque JPEG.
+- `blur=20` blurred the tile (3,082 bytes); `opacity=50` and `background=ff0000` each changed nothing on
+  an opaque JPEG when sent alone.
 - By its metadata-static url the poster was the same file and the same 18,273-byte tile; by TMDB's
   `original` (1000x1500, 338 KB) a 240x360 tile of 21,996 bytes.
 
@@ -16283,3 +16365,508 @@ Without a token a guid lookup is always the 401 a held one gets, a miss included
 PMS's 404 before the token, but guids are public, so a peer could test which titles a server holds.
 A claimed PMS's tokenless answer for a guid is unmeasured. **Measured and not emulated:** the prefix match (no client sends a partial guid, and it would read
 the library for each). `tests/test_guid_lookup.py` replays the fixture on `catalog_ui.json`'s rows.
+
+## Artwork Plex's agent replaced (2026-11-17)
+
+rex keeps the urls Plex's agent gave for a title's poster and background (`_poster_url`,
+`_art_url`), and the agent's answers in `plex_cache.db` for good. Plex replaces gracenote
+artwork: on a production rex, Funny Money: The Dane Cook Story (`plex://movie/63643985830afdbb044cfbd9`)
+kept `…/9/gracenote/99263c05….jpg` and `…/8/gracenote/8fe97c….jpg`, both 403, and every view
+logged `404 GET /photo/:/transcode -- rex: artwork unavailable`, while `GET
+/library/metadata/63643985830afdbb044cfbd9` at the agent named `…/f/gracenote/f23a6979….jpg` and
+`…/9/gracenote/9eadc248….jpg`, both 200. Refresh Metadata changed nothing: rex's item refresh sent
+its timeline frames and asked nothing.
+
+Now a refresh of a film, show (its seasons with it), season (its episodes from its answer) or episode, and a failed fetch of a
+row's own poster, background, theme, clear logo or square art (once per start for the urls a row
+holds), ask the agent for that guid past the cache (`artwork::ask_agent_again`) and replace each url
+the agent gave before, for artwork the row serves itself, with the one it names now. A poster or
+background a row serves but has none for is set, and a film or show takes a theme, clear logo or
+square art it had none of at a path of its own; nothing a row borrows is: a season keeps a copy of its show's background and serves the
+show's, while the agent's answer for a season or episode names a background anyway (measured on a
+real library's season and episode, 2026-11-19: `GET /library/metadata/{id}` answers both, its
+`thumb` the poster and still rex held; a first build replaced 12 Monkeys' four seasons' copies). What a person picked (locked) or uploaded
+(`upload://`, which sets no lock) stays. The answer is kept, and a push that identifies a row again,
+or a Fix Match, describes it with that answer's artwork over the kept match's and children's
+(`PlexMeta::newer_description`, which carries the ratings a refresh took too). `tests/test_refresh_artwork.py`; the scan unit test for the description.
+
+A title the agent names no poster for yet draws rex's tile: on a real library, The Adventures of
+Baron Munchausen (`plex://movie/5d77683b6f4521001ea9d3e3`, 2026-11-19) had neither `thumb` nor
+`art` in its match or item answer and an empty `/images`, only a clear logo. Its match was kept
+for good, so the blank tile's retry (eight tries, five days apart by then) read the same answer each
+time. A match whose title has no poster is now kept a day like an empty one (`plexmeta::incomplete`),
+and a refresh sets a poster or background a row serves but has none for.
+
+A failed fetch the agent gave no answer for (offline, unclaimed, a 503) asks again ten minutes on,
+not on the next view. Dropping the mark, as the first build did, made every view of a dead tile ask:
+five rows whose artwork was dead, viewed three times while the stub agent answered 503, sent 15
+requests; now 5, once each (2026-11-26). An outage fails every fetch, so that was every tile seen.
+What a start and a push send (test_plextv's stub, Big Buck Bunny and The Mentalist pushed,
+2026-11-26): a start and a push of the same ids none, the new urls kept; five films the agent names
+no poster for, none at a start within the day, one each once the day is over and the blank-tile retry
+is due, then none until its next try; a title its source dressed (`display`, `local://`) none, its
+artwork kept.
+
+**What plexlab's PMS asks on a refresh (1.43.4, the agent reachable, 2026-11-26,
+`tests/fixtures/refresh_s1434.json`, `probes/record_refresh.py`).** Each item is asked with
+`X-Plex-Country`, `X-Plex-Language` and `X-Plex-Text-Format=markdown` last in its query and no
+paging headers; `/extras` with `updating=1` and `X-Plex-Container-Size=50`/`Start=0` in its query.
+
+| PUT .../refresh of | asked of the agent |
+|---|---|
+| a film (Big Buck Bunny) | `GET /library/metadata/<film>?excludeElements=Collection&includeReviews=1&updating=1`, its `/extras` |
+| a season (Firefly's Season 1) | `GET /library/metadata/<season>?includeChildren=1&updating=1`, nothing else: its episodes come inside |
+| a show (Firefly) | `GET /library/metadata/<show>?episodeOrder=tmdbAiring&includeChildren=1&updating=1`, its `/extras`, then `GET /library/metadata/<season>?includeChildren=1&updating=1` for its one matched season; its Season 2, matched to nothing, asked nothing |
+
+No episode is asked on its own in either; the season's refresh took The Train Job's new still
+(downloaded from image.tmdb.org) and Bushwhacked's new audience score (7.7 to 7.8) from the season's
+answer. So a show of 30 matched seasons is 32 requests, not the two of plexlab's periodic passes of
+2026-10-13 and 2026-11-12, which asked the show and its `/extras` alone (that the butler's
+`RefreshPeriodicMetadata` made them is inferred, not established). The agent answers such a request
+whole, unpaged: The Simpsons with `includeChildren=1` its 39 seasons, Animaniacs' Season 1 its 160
+episodes, Detective Conan's Season 1 its 1,222 (8.4 MB, 2.7 s), read directly on 2026-11-27. An
+episode's refresh was not measured. The frames are the measured sequences (seven for a film, the
+cascades for a season and a show), each entry's `updatedAt` the second it was sent, and the last, the
+row's state 5, comes after the agent's answers and the save; Plex Web reads the row again on it. A
+poster a person picked (`PUT /library/metadata/3/poster?url=<a TMDB poster>`, which locks `thumb`)
+stayed selected and locked through a refresh, as rex keeps a locked or uploaded pick.
+
+rex now asks the same, in that order (`artwork::refresh_query`): a film's item, a show's and then
+each season it holds with a guid, a season's alone, and takes a season's episodes' artwork and
+scores from the season's answer; it stops asking at the first that gives no answer. It waits with
+the refresh's frames until the answers are in. Each title an answer holds is kept under its own item
+key (`plexmeta::title_now`), so a push or Fix Match that describes it again keeps what the refresh
+took (`newer_description`), and a title whose answer is the one kept is not stamped. **Not
+copied:** `/extras`, since rex's extras are its sources' and it takes nothing from the agent's (a
+film's refresh is one request where plexlab's was two, a show's one fewer); the description beyond
+artwork and scores (summary, cast, similar), which stays the match's, though a changed one stamps the
+row as plexlab's does; `episodeOrder` other than `tmdbAiring` for a show whose ordering is set
+otherwise (not measured); and a periodic refresh: a dead url is found by its failed fetch, a missing
+poster by the day-old match. A real PMS downloads its images when it matches, so it never meets a
+dead url, and nothing it does answers that; the failed fetch's ask is rex's own, asked as a refresh
+asks but moving no `updatedAt`. Not measured: what a PMS refresh does with an unlocked poster when
+the agent's first poster has changed, and the second a changed season takes inside a show's refresh.
+
+## Ratings: IMDb, Rotten Tomatoes and TMDB, as a real PMS shows them (2026-11-19)
+
+rex kept the agent's `audienceRating` alone, with no image and no `Rating` list, so the apps drew a
+bare number where a PMS draws the IMDb, Rotten Tomatoes and TMDB badges; and an episode carried its
+SHOW's score under a TMDB badge (`hierarchy`'s episode default over the show's number the leaf
+took). A real 1.43.5 PMS (a shared library, read as an invited user; its `ratingsSource` is not
+readable from there) and rex answered Plex Web's detail request for the same guid, 25 films, 12
+shows, 12 seasons and 12 episodes, beside Plex's agent's own answer:
+
+| | PMS | the agent |
+|---|---|---|
+| film `rating`/`ratingImage` | RT critic, `rottentomatoes://image.rating.ripe` (24 of 25) | the same |
+| film `audienceRating`/`audienceRatingImage` | RT audience, `...upright` | the same |
+| show and episode `audienceRating` | its TMDB score, `themoviedb://image.rating`; none without one | an RT or IMDb score |
+| show and episode `rating` | none | a show: RT critic |
+| `Rating` | the agent's list, every value to one decimal | the list, 8.438 |
+| season | nothing | |
+| grid rows | the attributes, no `Rating` list | |
+
+plexlab's Firefly, The Train Job and Big Buck Bunny (`agent_description_s1434.json`) answer the
+same. rex now describes each row with them (`metadata::ratings`), a show's
+through its leaf's hints, and a start describes rows an older rex described (`DESCRIBED` 3) again
+from the answers it kept, dropping an episode's copy of its show's score; a row a person
+matched takes its ratings alone, a film or show asking the agent by its own ids (a title picked
+from a search left no answer kept by them), and is marked only once it has them. A catalog's own `rating`
+(TMDB's, without a `ratingImage`) still goes, as before. **Not measured:** a film library whose
+`ratingsSource` is `imdb` or `themoviedb`; rex answers the default's. `tests/test_agent_description.py`.
+
+**Rounding (re-measured 2026-11-26).** The agent's item answers to plexlab's own passes gave
+Firefly's TMDB score as 8.344 (2026-09-12), 8.346, 8.348 (2026-10-13) and 8.351 (2026-11-12), and
+plexlab showed 8.3 after the 10-13 pass (`agent_description_s1434.json`, recorded 2026-11-04) and
+8.4 after the 11-12 one (read 2026-11-26): one decimal, nearest. The
+agent's 8.35 in `feed/specials.json` is a match answer of 2026-10-16 on zen, not an answer plexlab
+was given, so "8.35 is 8.3" was never measured. No title plexlab holds has had a score exactly
+halfway (the only one in its capture, Out of Gas's TMDB 8.25, is an episode plexlab does not
+hold): rex prints `{:.1}` of the double, and a value exactly halfway is unmeasured.
+
+**plexlab takes the agent's new scores on a refresh (2026-11-26, read only).** Its capture holds the
+agent's answers to two of its passes over every title, 2026-10-13 and 2026-11-12, each the
+`GET /library/metadata/<guid>?...&updating=1` a refresh sends (a show's with `includeChildren=1`;
+no season or episode asked). Between them Big Buck Bunny's Rotten Tomatoes audience score went 5.4
+to 5.3, Firefly's TMDB 8.348 to 8.351 and Tears of Steel gained a TMDB entry (5.715), and plexlab
+shows 5.3, 8.4 and the new entry (5.7) where its 2026-11-04 answers showed 5.4 and 8.3: the pass rewrote
+the ratings, the `Rating` list whole. That the butler's `RefreshPeriodicMetadata` made the passes
+is inferred, as above; no refresh was sent to plexlab for this. The Train Job's scores did not
+change, so whether a refresh rewrites an episode's is unmeasured; the agent's answer to rex's bare
+`GET` for The Train Job (read 2026-11-26 with an account token) carries its own `Rating` (IMDb 8.3,
+TMDB 7.641), plexlab's 8.3 and 7.6. The agent also gives Tears of
+Steel `rating` 6 with no `ratingImage`, and plexlab shows no `rating` for it, detail or grid.
+
+So a Refresh Metadata of a film, show, season (its episodes', from the season's answer) or episode now sets the ratings of the agent's answer it asks
+for (`artwork::ask_agent_again`, which a failed artwork fetch runs too), dropping one the answer
+does not give, and a Fix Match or a push that identifies a row again takes that answer's ratings
+over the kept match's (`PlexMeta::newer_description`). A film's `rating` is kept only beside its
+`ratingImage`. A score a person locked stays: an edit's `audienceRating.locked=1` locks
+`audienceRating` (and its image with it), which the start pass read as `audiencerating` and wrote
+over. `tests/test_refresh_ratings.py` drives it from `fixtures/ratings_s1434.json`
+(`probes/record_ratings.py`: plexlab's answers now and the agent's answers to those passes).
+
+**What it asks.** A start's pass reads the answers `plex_cache.db` keeps and asks the agent
+nothing for rows their source placed; a row a person matched by hand asks one match by its ids
+when none is kept (the held rows of `test_agent_description.py`, one hand match unanswered: one
+request at the first start, none at the second, the empty answer being kept a day). A refresh asks
+what it asked for artwork ("Artwork Plex's agent replaced"): no request more. **Not
+covered:** the start's pass reads only answers kept in English (`plexmeta::Kept`), so a library in
+another language gets no ratings from it, and its episodes keep their show's score, until each is
+refreshed; the same holds for what `DESCRIBED` 2 added.
+
+## A grid sorted by bitrate, resolution or duration read every row (2026-12-05, card 868)
+
+A sponsor's rex on a VPS (2026-11-27): "When there's 40,000 movies and the user sorts by something
+random (ie bitrate), it appears to sort it on the fly, takes about 15 seconds to even begin
+displaying things", one core maxed out. Three of the sorts the movie and episode grids offer
+(`section_sorts.json`) read a row's `Media`: `mediaBitrate` (the highest bitrate of its versions),
+`mediaHeight` (the tallest) and `duration` (the first version's, cycle 41). `Media` is not among a
+row's hot fields (`hotrow.rs`), so `sort_value` read each row whole from the state file and
+decoded it, for every row of the library on every page; every other offered sort reads hot fields.
+
+Measured on the test host (2 cores) with 40,000 films pushed through the feed (the real probe of
+`fixtures/zurg/entries.json` with its resolution, codec, bitrate and length varied, a display title,
+date and summary; no cast, so smaller rows than a matched film's), state file on, default row cache:
+the first page of Plex Web's grid (`type=1&sort=...&includeCollections=1&...&X-Plex-Container-Size=50`)
+and the same at offset 20,000, Android TV's shape, and with `unwatched=1` or `year>=2000`:
+
+| Sort | Unfixed | Fixed |
+|---|---|---|
+| `titleSort`, `year`, `originallyAvailableAt`, `addedAt`, ratings, `viewCount`, `lastViewedAt` (both directions) | 0.04-0.15 s | 0.04-0.09 s |
+| `mediaBitrate`, `mediaHeight`, `duration`, whole library (both directions, any page) | 2.4-3.6 s, 2.4-3.1 s of CPU | 0.06-0.09 s |
+| the same with `year>=2000` (a third of the films) | 0.64-0.86 s | 0.04 s |
+
+The unfixed server's resident memory reached about 1.1 GB during the run (the rows read whole);
+fixed, its peak was 114 MB. A matched film's row carries its cast and the agent's description, so
+the sponsor's 15 s on 40,000 is the same shape on bigger rows; it was not reproduced in seconds.
+
+Now `HotRow::of` keeps the three keys beside the hot fields (`_sortBitrate`, `_sortDuration`,
+`_sortHeight`, `hotrow::MEDIA_SORTS`), derived from the row's Media by `media_sort_key` as it is
+written, a null too; a row built for an answer (not the catalog's) still reads its Media. Every
+page of the 140 measured above came back in the same order as before, and
+`tests/test_perf_sort_media.py` checks the whole order of every offered sort in both directions,
+filtered and not, against unfixed main's (`fixtures/sort_media_orders.json`), with ties and
+missing values in the library, and that the three cost under three times an `addedAt` sort (unfixed:
+26-37 times). Not measured: a show library's `unviewedLeafCount` sort, which reads a field hot rows
+do not keep either, and the unadvertised `mediaSize`/`mediaCount` sorts.
+
+## A 4K HEVC 10-bit film with DTS or TrueHD, per client (2026-12-05, card 868)
+
+The same sponsor: "transcoding takes 6 CPUs on my VPS and barely keeps up. It *should* be
+audio-only transcoding (h265 4K) ... I noticed it's many ~1-2MB files". Measured on the test host
+with two 4-minute generated files, 3840x2160 HEVC Main 10 at 22 Mbit/s with keyframes 10 s apart,
+DTS 5.1 then TrueHD 5.1: one HDR10 (PQ, BT.2020), one tagged BT.709. rex (main 718f21d5,
+jellyfin-ffmpeg 8.1.3, `REX_TRANSCODE_HW=none` as on a VPS without a GPU) read them through the feed
+from a Range source; a throwaway unclaimed PMS 1.43.5.11079 (plexinc/pms-docker) scanned the same
+files and answered the same decision requests over loopback with its `.LocalAdminToken`.
+
+| Client, request | PMS 1.43.5 | rex |
+|---|---|---|
+| Plex Web 4.160 (`scratch_copy_mkv.json`, a browser without HEVC) | video to 4K H.264 20 Mbit/s, audio to MP3 stereo | video to 4K H.264 30.8 Mbit/s, audio to AAC 5.1 |
+| the same at 1080p 8 Mbit/s and 720p 2 Mbit/s | video to 1080p / 720p H.264 | the same |
+| Plex for Android (TV) on a SHIELD (`shield_android_tv_decision.json`, `boostDialog=1`) | direct play | conversion: video copied, audio to AAC stereo for the dialogue boost |
+| the same with `boostDialog=0` | direct play | direct play |
+| Plex for Apple TV (`appletv_hls_mkv_query.json`) | direct play | direct play |
+| the same with `directPlay=0` | video and DTS copied | video and DTS copied |
+
+What rex ran and what it cost on the test host's two Pentium cores (60 s of film read as a player
+reads it; the copies' 10 s segments are 25-27 MB, a conversion's 2 s):
+
+| Case | FFmpeg | Segment | First segment | Seek to 2:30 | CPU |
+|---|---|---|---|---|---|
+| Apple TV, `directPlay=0` | `-c:v copy -c:a copy` | 27 MB | 0.5 s | 0.4 s | 0.8 s for 60 s |
+| SHIELD, `boostDialog=1` | `-c:v copy -c:a aac -ac 2` | 25 MB | 0.7 s | 1.2 s | 2.8 s for 60 s |
+| Plex Web, 1080p 8 Mbit/s, HDR10 | `tonemapx`, `scale=1920:1080`, libx264 veryfast | 1.2-1.4 MB | 9.3 s | 17-18 s | 281 s for 60 s (0.30x on 2 cores) |
+| Plex Web, 1080p 8 Mbit/s, BT.709 | `scale=1920:1080`, libx264 | 0.6-0.9 MB | 5.4 s | 12 s | 124 s for 60 s |
+| Plex Web, Original, HDR10 | `tonemapx`, 4K libx264 | 4.9-5.6 MB | 42 s | 26 s | 0.12x on 2 cores |
+
+His "1-2 MB" files are a conversion's 2 s segments at about 1080p 8 Mbit/s: the picture was being
+encoded, as a PMS encodes it for the same request, which a client asks for below Original quality
+or when it cannot play HEVC. A copy's segments are 10 s and 25 MB at this bitrate.
+
+**Plex Web in a browser that plays HEVC Main 10 (2026-12-05, changed 2026-12-07 below).** Plex Web 4.147.1's
+`profileExtra` (the bundle served at `/web`) adds, for an HEVC source in such a browser (Chrome 157
+on Windows answers `MediaSource.isTypeSupported('video/mp4; codecs="hvc1.2.4.L153.B0"')` true),
+`append-transcode-target-codec(...videoCodec=hevc)`, `add-limitation(scope=videoCodec&scopeName=hevc&type=upperBound&name=...&replace=true)`
+for each bound the file passes Web's defaults on (1920x1080, 8 bits, 30 fps), and a
+`scope=videoTranscodeTarget` `video.colorTrc` match list that names `smpte2084` when the browser
+decodes 10 bits (`canDisplayHDR` is `maxBitDepth >= 10`). Sent a composed extra of that shape (the
+bitDepth bound, the HEVC target and the colorTrc list), the PMS copied both files' video and
+converted only the audio; with the list lacking `smpte2084` it encoded the HDR10 file's and copied
+the BT.709 one's; with no bitDepth bound it encoded both. rex encoded the video in every case:
+`decision::with_extra` appends a `replace=true` limitation beside the profile's `*` bitDepth 8
+bound instead of replacing it, and keeps no `list`, so a `videoTranscodeTarget` limitation never
+applies. Not changed, because the extra is composed: the real one carries width and height bounds
+whose values come from the browser's detected capabilities and decide whether the PMS copies at
+all. Capture Plex Web's own decision from an HEVC-capable browser first; honouring `replace` alone
+would copy HDR to a browser whose list lacks `smpte2084`, so both must land together.
+
+## Plex Web's own HEVC Main 10 decision, and HDR only where it is permitted (2026-12-07, card 868)
+
+The paragraph above composed the extra by hand. This time it is Plex Web's own: the bundle in PMS
+1.43.6.11212 (Plex Web 4.162.1) was served from a lab port on the test host and opened in the
+authorised Windows Chrome 158 (plex.tv blocked in that tab), and its `profileExtra` function was
+called on a throwaway PMS's analysis of four generated 12 s clips (x265: 4K and 1080p Main 10 HDR10,
+PQ/BT.2020; 4K Main 10 tagged BT.709; 1080p Main 8-bit BT.709). What the browser reports:
+
+- Its own probes (`MediaSource.isTypeSupported`) give HEVC 4096x2160 at `maxBitDepth` 10 for direct
+  play (`hev1` in MP4) and direct stream.
+- `canDisplayHDR` is `maxBitDepth >= 10`. The screen is not read: this one answered
+  `matchMedia('(dynamic-range: high)')` false and Plex Web still permits HDR. rex adds no screen rule.
+- The extra for a 4K Main 10 source: `add-limitation(scope=videoCodec&scopeName=hevc&type=upperBound&name=video.width&value=4096&replace=true)`,
+  the same for height 2160 and bitDepth 10 (each only for a bound the file passes Web's defaults
+  on, so a 1080p Main 10 gets bitDepth alone and an 8-bit 1080p none), `append-transcode-target-codec(...&protocol=dash&videoCodec=hevc)`,
+  `add-limitation(scope=videoTranscodeTarget&scopeName=hevc&scopeType=videoCodec&context=streaming&protocol=dash&type=match&name=video.colorTrc&list=bt709|bt470m|bt470bg|smpte170m|smpte240m|bt2020-10|smpte2084&isRequired=false)`
+  and `append-transcode-target-codec(...videoCodec=h264%2Chevc&audioCodec=aac&protocol=dash)`.
+- The same code with HEVC `maxBitDepth` 8 (a browser that decodes 8-bit HEVC only) drops the
+  bitDepth bound and `canDisplayHDR`, and its list stops at `smpte240m`.
+
+PMS 1.43.6 answered Plex Web 4.160's recorded decision query carrying each extra
+(`tests/fixtures/decisions/web_hevc_main10_s1436.json`, 23 rows; the outer query is from a browser
+without HEVC, `directStream=1`). The nightly is `2026.12.07.0110` (125a1be6), three commits behind
+the fix's base (63ed8e03); none of them touches the decision:
+
+| Browser, clip | PMS 1.43.6 | rex before |
+|---|---|---|
+| 10-bit HEVC: 4K and 1080p HDR10, 4K Main 10 BT.709, 1080p 8-bit (dash and hls) | video copied | HDR10 and 4K Main 10 encoded to H.264; 8-bit copied |
+| 8-bit HEVC only: HDR10 4K and 1080p, 4K Main 10 BT.709 | encoded to H.264 | the same |
+| 8-bit HEVC only: 1080p 8-bit | copied | the same |
+| composed: the 10-bit extra, `bt2020-10` and `smpte2084` taken out of the list | HDR10 encoded, BT.709 copied (4K Main 10 too) | everything 10-bit encoded |
+| composed: the 10-bit extra without `replace=true` | every 10-bit clip encoded | the same |
+| composed: plus a `videoTranscodeTarget` `video.width` upper bound of 1920 for HEVC | 4K encoded, 1080p copied | |
+| composed: that bound with `protocol=hls`, on a dash request | 4K encoded | |
+
+So `replace=true` makes the client's HEVC bound stand in for the Web profile's `*` 8-bit one, a
+`videoTranscodeTarget` limitation decides what a conversion may copy of its codec (its `protocol` not
+consulted), and HDR10 is copied only while the list names `smpte2084`. rex now does the same:
+`with_extra` keeps `list` and `replace` and files `videoTranscodeTarget` limitations apart
+(`targetlimitations`), `measured_values` has `video.colorTrc`, and the conversion copies a stream only
+when `decision::video_copy_limitation` finds nothing. Not measured, and left as before: a Dolby Vision
+stream keeps the profile's own bounds (`replace` ignored). Its profile 5 reports `smpte2084` and Plex
+Web says `canDisplayDolbyVision` false. HLG (`arib-std-b67`) is not in Plex Web's list, so it is
+encoded. A 10-bit stream with no `colorTrc` passes the list (`isRequired=false`), unmeasured.
+
+PMS's copy of the 4K HDR10 clip into DASH is `codecs="hev1.2.1.L150"` with an `hev1` init; rex
+writes `hvc1.2.6.L150.B0` (`video_codecs`). In the same Chrome, rex's copies with its own `codecs`
+were appended to an MSE SourceBuffer (header and three segments) and played muted for 4 s: 4K and
+1080p HDR10, 4K Main 10 BT.709 and 1080p 8-bit all decoded at full size, 98-99 frames, no media
+error (7 dropped on the 4K HDR10). That is the browser's decoder fed rex's bytes, not Plex Web's
+player: the full client needs a plex.tv sign-in this lab does not do.
+
+
+## Plex Web's soft SRT: the reference's `segments-subs`, not a burn (2026-12-07, card 683)
+
+rex#23: on a 2-core N100 with no GPU, a sponsor's PMS played a 1080p H.264 mkv with its embedded SRT in
+Plex Web at Original quality smoothly, about a minute buffered, subtitles shown. rex stuttered,
+buffered nothing, and showed no subtitles. Without the subtitle both played. rex burned the SRT, which
+converts the whole picture on the CPU and reads the track a cue at a time (the 4 KB reads the
+issue opened with).
+
+What Plex Web 4.162.1 asks for (its bundle, served by PMS 1.43.6): its MDE takes an SRT as soft
+(`useSoftSubtitles`: not ASS at the "automatic" burn level, not a bitmap, not CEA-608) and sends
+`subtitles=auto` (`burn` only at the "always" level). For a conversion it then reads the text from
+`/video/:/transcode/universal/subtitles` with the start request's own query (`resolveSubtitlesUrl`),
+and draws it itself.
+
+What PMS 1.43.6 answers (`tests/fixtures/transcode/web_soft_subtitles_s1436.json`, a generated 180 s
+1080p H.264 / AC3 5.1 mkv with an embedded SRT, Plex Web's DASH request with its own extra):
+
+- The decision copies the video (`segments-video`) and converts the AC3 to AAC stereo. The SRT is
+  `codec="ass" container="ass" format="ass" decision="transcode" location="segments-subs"`, as the
+  1.42.2 HLS row in `subtitles_s1422.json` was. The MPD lists only video and audio.
+- The subtitles answer is `200`, `Content-Type: text/vtt`, `Transfer-Encoding: chunked`, but its body is
+  ASS: FFmpeg's header (`PlayResX: 384`, one `Default` style), then each `Dialogue` line in a chunk
+  of its own as the conversion reaches it. The first chunk came 3 s after the decision, with the
+  first segments. With the segments fetched as fast as they came, the 89th line was there by 49 s
+  of a 180 s clip, and the answer was still open at 90 s.
+
+rex now does that for a selected embedded SRT when the request says `subtitles=auto` and the profile
+converts subtitles to ASS (a `SubtitleProfile` target naming `ass`, as Web's does). The plan's
+`soft_subtitle` keeps the picture out of the burn, so it is copied wherever the profile allows. The
+run writes the SRT as ASS to a second output (`subs-<run>.ass`, one file per run, `-flush_packets 1`, on the title's
+clock after a seek). FFmpeg is reading the release in that pass anyway, so nothing is read twice and
+there are no cue reads. `/video/:/transcode/universal/subtitles` streams that file outside the
+runtime lock (`serve_subtitles`): the header once, then each `Dialogue` line once across a seek's
+runs, until the session ends. Other sessions, unknown ones and burning ones keep the measured 400.
+ASS stays burned, as the reference burns it for Plex Web. mov_text and a source's sidecar SRT are
+still burned for Plex Web, although `subtitles_s1422.json` shows 1.42.2 answering a sidecar SRT with
+`segments-subs` too. The rule is the profile's, not Plex Web's: replayed without an extra under each
+profile with an ASS `SubtitleProfile` (`profiles` in the fixture), PMS 1.43.6 converts the SRT to ASS
+in `segments-subs` beside a copied picture for Web, Firefox, Edge and Xbox One over HLS and DASH and
+for Wii U over HLS. It burns for iOS, which has no subtitle target, and refuses Chromecast, Wii U's
+DASH and iOS's DASH with an empty decision. rex answers all 14 rows the same.
+
+The same request on the test host, fixed: the row is the reference's (`ass`, `transcode`,
+`segments-subs`; rex also lists the stream's `index` and `canAutoSync` as its other rows do), the
+video copied, and the subtitles answer `200 text/vtt` chunked. Its header came at once and every
+line as the run wrote it. The run copied all 180 s in 11.5 s, where the burn made a 2 s segment
+every 2.5-5 s. A seek to segment 24 (120 s) started a second run whose lines came on the title's
+clock (`2:58.20` for the line the SRT starts at 178.2 s), with none sent twice.
+A seek forward to segment 24 and back to 12 (three runs, overlapping) sent all 90 lines once
+under one header. Plex Web reads the answer with an `XMLHttpRequest` fed to libjass (`XhrStream`,
+`StreamParser(...).minimalASS`), checking only a 2xx status. That same parser, run in the lab tab of
+the Windows Chrome on rex's answer, had its minimal ASS in 10 ms and parsed 6, then 61 dialogues
+while segments were fetched (first `[0.200-1.700] Line 1 at 0 s`). The head carries the CORS headers
+for an `Origin` and no `Content-Encoding`. `test_native_transcode.py` checks the row, the head and a
+line over DASH and HLS, and that `subtitles=burn` still burns. The nightly (three commits behind,
+one of them subtitle search code) fails those six checks and passes the other 343. The lines are 10 ms off the reference's (`0:00:00.20` where PMS
+wrote `0:00:00.21` for an SRT cue at 0.200 s): rex keeps the SRT's own time.
+
+The answer's reader, as first built, reopened and read every run's whole `subs-<start>.ass` four
+times a second for as long as Plex Web held the answer open, and kept every line it had sent as a
+string. It now reads only what the current run's file gained since the last poll
+(`SubtitleReader`): a line once it ends (a run caught mid-line, or inside a multibyte character,
+sends it on a later poll), another run's file once more after the run changes and then never, and a
+run started again from the same segment (a failed source read, the next path down the ladder),
+whose FFmpeg truncates that run's file, from its start again. The lines sent are remembered as
+64-bit hashes, one header and each distinct `Dialogue` line once, as before. The lines go out as
+the run's FFmpeg wrote them, where rex used to end each `Dialogue` line with LF whatever the header
+used: the reference's FFmpeg (Lavc60) writes CRLF (`subtitles_body`), jellyfin-ffmpeg 8.1.3 LF.
+The unit tests replay the reference's body in uneven writes, across a seek and two same-start
+restarts, and count the bytes read: about the file's length once, where the old reader read the
+whole file again at every poll. On the test host, with the lab's 180 s SRT clip over DASH (segment
+0, a seek to 24 and back to 12) and the answer then held open 20 s while the file did not grow, the
+old reader's rex read 668,817 bytes (33 KB/s, `/proc/<pid>/io` `rchar`), this one none; both sent
+the same lines once under one header.
+
+Not reproduced: the report's "subtitles never appear, even with the GPU". On the test host the
+nightly burned this clip's SRT into the picture ("Line 6 at 10 s" in the frame at 10.9 s). Its
+first segment took 9.9 s and each 2 s segment about 2.5-5 s after it, short of real time on two
+cores. That is the stutter, but the reporter's missing text on a real source is unexplained.
+
+## Plex Web backdrop dimming (2026-12-12)
+
+Plex Web requested `width=1920&height=1334&minSize=1&upscale=1&opacity=10&background=343a3f`
+for a library item's art. On an isolated PMS 1.43.6.11212, the two parameters **together**
+blended a 1280×720 JPEG with the given RGB colour. The orange patch went from (231,88,22) to
+(69,59,57) and the image covered the box at 2372×1334. Either parameter alone returned the
+same bytes as the plain resize. Two and three nested requests for the plain image returned
+240×135 and 180×101 on both servers.
+
+`tests/fixtures/photos/backdrop.json` records the responses for the generated `backdrop.jpg`.
+PMS answered a solid background at zero opacity and the plain image at 100, 120 and -5 or
+with a short or malformed colour. With FFmpeg, rex now blends each RGB channel after resizing
+and caches the result separately by opacity and colour. On 2bffc344 the dimmed and plain JPEG
+requests shared a single cache entry and the full-brightness result. The test compares
+both colour patches with a tolerance for different JPEG encoders. Transparent inputs were
+not measured.
+
+## Progress on a longer alternate release (2026-12-13)
+
+On an isolated PMS 1.43.6.11212, merging two clips of 12 and 18 seconds with
+the shorter one first kept the item's duration at 12000 ms. A direct-play
+decision for mediaIndex=1 returned 18000 ms on Media and 12000 ms on Metadata.
+A playing report to `/:/timeline` with time=14000 and duration=12000 returned
+HTTP 400.
+
+The 23 reports in `tests/fixtures/episode_versions.json` have the same mismatch
+across three episodes. Each position falls within the longest complete version.
+rex keeps the timeline check and lists the longest first among equally complete
+episode versions. This can change the default release clients play. A client
+that sends the shorter version's own duration still has to stay within it.
+
+## Channels from the library: one live stream from many files (2026-12-15)
+
+A Live TV channel whose guide names library rows (`docs/feed-api.md`, "Channels from the
+library"; `runtime/playout.rs`), as NostalgiaTV builds cable-style channels out of a Plex library
+(Lon.TV's review, 2026-12). Nothing here is PMS emulation: the channel is a live channel like a
+source's, every answer about it plexav's (above), and only where its conversion reads is new.
+What was measured, on this Mac with Homebrew FFmpeg 9.1 and libx264:
+
+- **Copying the files one after another cannot be one stream.** Library files differ in codec,
+  size, frame rate and audio layout from one programme to the next (HEVC 1920x800 with 5.1 AC3,
+  H.264 640x480 with mono AAC, MPEG-4 with no sound in the test), and a live player holds one
+  stream's codec and size. So each programme is converted to one picture and sound: 1280x720
+  H.264 at 30000/1001 with stereo AAC 48 kHz, fitted with `force_original_aspect_ratio=decrease`
+  and padded black, and the row's probe says exactly that (`livetv::scheduled_probe`), so the
+  decision, the tune's capture media and Now Playing describe what plays.
+- **One FFmpeg run a clip, on the session's segment clock.** Segment `k` airs at
+  `anchor + (k - first) * length`; a run starts on a segment, seeks its file to that moment, and
+  stops (`-t`) on the first boundary at or after the file's end, its last frame and silence padded
+  to it (`tpad`, `apad`). The next run starts on that boundary, seeked as far into the next file as
+  the boundary is past its start, so no run drifts from the guide and every segment is whole.
+  Three such runs (segments 2-6, 7-11, 12-14 of 2 s) wrote one MPEG-TS timeline FFmpeg read end to
+  end as 26.000 s, each segment's video starting within 0.033 s of the last one's end.
+- **A clean exit keeps its last segment.** A live source's run that ends is restarted from the
+  segment it was writing, which is right for a dropped read; a scheduled run ends on purpose on a
+  boundary, and restarting it there made that segment again from the same file. Its last segment
+  is kept and the next run starts after it (`universal.rs`, the watcher).
+- **B-frames shift the session's first run.** With x264's B-frames the first run (segment 0, no
+  `-initial_offset`) started its picture 0.067 s late (two frames at 29.97), and its last frame ran
+  43 ms into the next run's first; later runs, whose offset absorbs the reorder delay, started on
+  their boundary. `-bf 0` on scheduled runs, and each run's picture and sound rebased to 0
+  (`setpts`/`asetpts=PTS-STARTPTS`), put every run on its boundary.
+- **Read at the clock's pace.** A file is read as fast as FFmpeg converts it, which made a
+  programme's segments in seconds and ran the live playlist's edge ahead of the guide. Scheduled
+  runs read at `-readrate 1`, with `-readrate_initial_burst` (FFmpeg 6.1+, probed) for a tune's
+  first segments, cut by the lead a session already has, or each relaunch would add a burst.
+- **One rule for a run's end.** A run's last segment is counted only once the next opens (HLS),
+  or already as its own file closes (DASH), so the segment a clean exit leaves at `next` is whole
+  for HLS and not yet made for DASH. The first build kept `next` only when the run had confirmed
+  another segment first: a one-segment run (a short slate, a few seconds of filler) fell to the
+  file's end path and finished the session with `#EXT-X-ENDLIST` after 10 segments, and DASH went
+  on from `next + 1` and left a slot unmade at every change. Now a clean exit keeps `next` where its
+  file is whole and goes on after it, else goes on at it. A run whose file fails (a 404 at the
+  source, nothing read) is no ladder step: the rest of that clip's time is black (`Playout::fail`)
+  and the channel goes on; only an encoder's failure goes down the ladder.
+- **`-readrate` is FFmpeg 5.0's.** 4.4.2 (Ubuntu 22.04's, which rex still runs on) has only `-re`,
+  the same pace; the transcoder's probe says which (`readrate`).
+- **The playlist keeps the last programme's segments.** A live session's window starts at its
+  current run (an older run of a live source is not trusted); a scheduled session's runs follow
+  one another on one clock, so its window reaches back across the change.
+- **Hardware decode is off for scheduled runs.** The ladder picks the device's decoder by the
+  plan's codec, which for a scheduled channel is its output's, not each file's; a file the device
+  cannot decode would fail down the ladder for every later programme. Encoding stays on the device.
+
+`tests/test_livetv_schedule.py` tunes such a channel as Plex Web does and reads its live playlist
+for 48 s: 30 segments numbered on, every one 1280x720 H.264 stereo AAC, the clock continuous, the
+films in the guide's order (letterboxed, pillarboxed, one segment of black, silent, a gone file's
+time black, letterboxed again), then the same over DASH by segment number. On the 2026.12.14
+nightly the channel's item is refused ("not a video file"); on the first build (9ba8d7be) the
+session ended at segment 9 and DASH skipped a slot.
+
+**In a real player.** Shaka Player 3.3.1 (Plex Web's) in the Windows Chrome, the channel served
+by a rex on another machine over Tailscale, three films changing every 7-13 s, played 60 s across
+9 programme changes over HLS (1,733 frames, 2 dropped, no stall) and, once the MPD said rex's time,
+over DASH (1,748 frames, 9 dropped, no stall). Before that, DASH played nothing at all: that Chrome's
+clock was 2.4 s behind the server's, so Shaka took the live edge as segment 1 of a session starting
+at 2 (`LIVE_DASH_FIRST`) and asked for it every 2 s. Every converted live channel's DASH had that
+margin (2 s segments) and a copied one's 4 s: a live MPD now carries
+`<UTCTiming schemeIdUri="urn:mpeg:dash:utc:direct:2014">` with rex's time, which Shaka and FFmpeg's
+DASH reader both take.
+
+The library a source schedules from is read a page at a time (`GET /rex/feed/{source}/library`).
+The first build chose each page by reading every row of the section from the state file: with
+4,000 films on disk (1 MB row cache) its slowest page took 60 ms against 9 ms for a 500-film page
+of Plex Web's grid sorted by a hot field. Chosen by the hot fields, a page reads only its own
+rows: 10 ms against 8, and 40,000 films in 80 pages in 1.3 s, the slowest 29 ms against 25
+(`tests/test_perf_library_read.py`).
+
+Real Plex clients, 2026-12-17: rex 852901b0 claimed to a test account on a 2-core test host
+(Intel VAAPI encode, a tailnet certificate), the Channels addon of rex-addons 0.18 with one
+channel of five 6.5-8 min films, in order.
+
+- **Plex Web 4.163.0** (app.plex.tv in Windows Chrome 159, a browser context of its own allowed
+  local network access): the guide listed the channel and its programmes, and a click tuned it
+  over DASH. On an idle host it played from the first frame at 30 fps: the segments asked in
+  order from 2, each init segment once. 11 min across two programme changes (rex's runs at
+  segments 78 and 273): no stall after the start, 20 frames dropped in 16,917. With the host
+  loaded (two x264 encodes beside it) it skipped segment 2, read the init segment again and had a
+  picture about 5 s after the tune. Overloaded (load average 21) it showed none for 100 s: rex
+  answered each segment 9-16 s after the MPD said it was there, the MPD's window is 12 s deep, and
+  Plex Web, finding its segment gone, jumped ahead (it asked 4, 5, 6, 8, 9, 11, 12, 15 ...),
+  reading the init segments again each time, until the encode was under 12 s late.
+  Plex Web does not start where Shaka's own formula puts a player (`test_http_mkv.py`'s
+  `first_segment`, 2 here): it asks the window's oldest segment, 0, then one a few seconds on
+  (3, or 2). A clock 6 segments back (window 20 s) therefore did not help: it asked 0 and then
+  2 eight times, all before the run's first segment, and had a picture 8 s after the tune.
+  Open: what Plex Web starts a live DASH stream at, measured, before the clock or window move.
+- **Plex Desktop 1.115.0 for Linux** (the snap, on the same host under Xvfb): tuned the channel
+  with `protocol=http`, a Matroska stream. At the programme's end rex's stream ended cleanly (81 MB),
+  Plex Desktop played out its buffer, asked a new decision 41 s later at the session's 203 s and
+  went on into the next programme, its timeline naming the new airing from its start: it reconnects
+  at each change and keeps its place, behind the guide by what it had fallen behind (42 s on that
+  overloaded host), as a live buffer is. Not seen: its picture, which Xvfb's capture does not hold.
+- A rex's transcoder probe (`-readrate`, `-readrate_initial_burst`) ends in the background a few
+  seconds after it starts: a channel tuned before then runs on `-re` with no head start.

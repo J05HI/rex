@@ -14,7 +14,7 @@
 
 https://github.com/user-attachments/assets/541345b9-1cdd-4411-b536-2beeba9b0204
 
-Your movies and shows stay on a debrid service, a Usenet provider or any web server. rex shows them to the Plex apps as a normal server, and when you press play it streams the file straight from where it lives. Nothing is downloaded first and nothing is scanned: a title appears as soon as its source tells rex about it.
+rex lets you watch your debrid library, Usenet or Stremio addons in every Plex app, on your TV and your phone, with no server holding the files. Your movies and shows stay on a debrid service, a Usenet provider or any web server. rex shows them to the Plex apps as a normal server, and when you press play it streams the file straight from where it lives. Nothing is downloaded first and nothing is scanned: a title appears as soon as its source tells rex about it.
 
 | | |
 |---|---|
@@ -118,6 +118,7 @@ zurg+rex is the same idea with zurg inside: one app runs zurg, rex and rex-addon
 - Plex for Android's own player fails on a few rare files, from a real Plex server too: a `.wmv`, `.asf` or `.dvr-ms` with WMA sound plays only at a lower quality, and a raw `.avc` stops at once. Plezy offers VobSub subtitles only as Off ([troubleshooting](docs/setup.md#troubleshooting)).
 - A title shows up only once its source has probed it. A source's first pass over a big library can take a few hours.
 - Away from home rex needs an address of its own: rex-direct, or a certificate for a hostname you own. rex has no relay, so behind CGNAT use IPv6, Tailscale or a small VPS ([how](https://notes.debridmediamanager.com/rex/any-source/#use-it-outside-your-home-optional)).
+- Avoid a Cloudflare Tunnel for video. With [redirect-only](docs/setup.md#apps-downloading-straight-from-the-source), the player gets the video directly from the provider. It still gets posters and library details from rex.
 - Keep the default proxy mode for shared debrid playback. Redirecting apps to Real-Debrid exposes each downloader's public IP; multi-IP use of one account earns a sharing warning even when downloads succeed. TorBox download URLs contain the full API key, so redirecting gives every client and shared user account access, including deletion. [Read before enabling redirects](docs/setup.md#apps-downloading-straight-from-the-source).
 - Downloads for offline viewing leave text subtitles out.
 - Remote playback on free accounts is checked in Plex Web only; the other Plex apps have not been tested away from home on free accounts.
