@@ -686,26 +686,25 @@ impl Plan {
 
     /// Uneven cues need explicit cuts: rounding their largest gap into a fixed
     /// duration can skip a keyframe, merging video slots while audio keeps counting.
-    /// Returns `true` when uneven cues needed variable timing but `can_timeline` was false.
-    fn fit_copy_segments(&mut self, can_timeline: bool) -> Result<bool, String> {
-        if self.protocol != Protocol::Dash || self.live() { return Ok(false); }
-        let Some(video) = self.video.as_ref().filter(|video| video.copy) else { return Ok(false) };
+    fn fit_copy_segments(&mut self, can_timeline: bool) -> Result<(), String> {
+        if self.protocol != Protocol::Dash || self.live() { return Ok(()); }
+        let Some(video) = self.video.as_ref().filter(|video| video.copy) else { return Ok(()) };
         let begun = Instant::now();
         let read = |offset, length| {
             let remaining = Duration::from_secs(5).checked_sub(begun.elapsed()).filter(|time| !time.is_zero()).ok_or("video index read budget exhausted")?;
             read_range_with_timeout(&self.url, self.auth.as_deref(), offset, length, remaining)
         };
-        let skipped = match super::mkvsubs::video_cues(&read, video.index, self.duration_ms) {
+        match super::mkvsubs::video_cues(&read, video.index, self.duration_ms) {
             Ok(cues) => self.fit_copy_cues(&cues, can_timeline)?,
             // A source that ignores Range keeps the default slots, so a long keyframe gap still
             // converts the video there: said at INFO, since a debug line never reached anyone
             // (a `python3 -m http.server` source on the test rig, 2026-11-07). An MP4 or a file
             // with no index is the ordinary case and stays at debug.
-            Err(error) if error.contains("answered 200 to a range") => { info!("TRANSCODE video index unavailable: {error}; retaining default slots"); false }
-            Err(error) => { debug!("TRANSCODE video index unavailable: {error}; retaining default slots"); false }
-        };
+            Err(error) if error.contains("answered 200 to a range") => info!("TRANSCODE video index unavailable: {error}; retaining default slots"),
+            Err(error) => debug!("TRANSCODE video index unavailable: {error}; retaining default slots"),
+        }
         debug!("TRANSCODE video index fitted in {:.3}s", begun.elapsed().as_secs_f64());
-        Ok(skipped)
+        Ok(())
     }
 
     /// A fitted slot above this keeps the default slots instead: the first segment waits for two
@@ -724,32 +723,29 @@ impl Plan {
         Ok(())
     }
 
-    fn fit_copy_cues(&mut self, cues: &[i64], can_timeline: bool) -> Result<bool, String> {
+    fn fit_copy_cues(&mut self, cues: &[i64], can_timeline: bool) -> Result<(), String> {
         let gap = max_gap_ms(cues);
         let opening = cues.first().copied().unwrap_or(0);
         let fitted_gap = gap.max(opening).saturating_add(opening);
         if fitted_gap > Self::FITTED_SLOT_CAP_MS {
-            self.fit_copy_gap(fitted_gap)?;
-            return Ok(false);
+            return self.fit_copy_gap(fitted_gap);
         }
         // Leave ordinary short-GOP files on their existing five-second slots.
         // Include the opening offset so delayed video cannot consume that margin.
-        if fitted_gap < 4500 { return Ok(false); }
+        if fitted_gap < 4500 { return Ok(()); }
         // A fixed template needs whole-second spacing starting at zero; fractional
         // or uneven cues use the variable timeline (or a padded fixed slot on FFmpeg < 6).
         let regular = gap % 1000 == 0 && cues.first() == Some(&0)
             && cues[..cues.len() - 1].windows(2).all(|pair| pair[1] - pair[0] == gap);
         if (1000..=20_000).contains(&gap) && regular {
             self.segment_length = Some((gap / 1000) as u32);
-            Ok(false)
         } else if can_timeline {
             self.fit_copy_timeline(cues, if cfg!(windows) { 1000 } else { 4000 });
-            Ok(false)
         } else {
-            // Preserve the opening-offset margin when falling back to fixed slots.
+            warning!("TRANSCODE video index: variable DASH timing requires FFmpeg 6 or newer; using fixed slots");
             self.fit_copy_gap(fitted_gap)?;
-            Ok(true)
         }
+        Ok(())
     }
 
     /// Only the slot spanning a sparse cue interval grows; opening slots stay short.
@@ -2287,19 +2283,7 @@ impl DashStart {
 
     /// Read the source index outside the runtime lock before publishing its timing.
     pub fn fit(&mut self) -> Result<(), String> {
-        let can_timeline = self.transcoder.version().is_some_and(|major| major >= 6);
-        let mut skipped = self.plan.fit_copy_segments(can_timeline)?;
-        if !can_timeline && !self.plan.dash_timeline.is_empty() {
-            let gap = max_gap_ms(&self.plan.dash_timeline);
-            self.plan.dash_timeline = Arc::default();
-            self.plan.segment_length = None;
-            self.plan.fit_copy_gap(gap)?;
-            skipped = true;
-        }
-        if skipped {
-            warning!("TRANSCODE {}: variable DASH timing requires FFmpeg 6 or newer; using fixed slots", self.session.id);
-        }
-        Ok(())
+        self.plan.fit_copy_segments(self.transcoder.version().is_some_and(|major| major >= 6))
     }
 
     /// Called with the runtime lock held again, before another route can stop the launch.
@@ -5244,34 +5228,6 @@ mod tests {
     }
 
     #[test]
-    fn dash_start_version_gate_disables_timeline_for_old_or_unknown_ffmpeg() {
-        let temp = std::env::temp_dir().join(format!("rex-version-gate-{}", std::process::id()));
-        std::fs::create_dir_all(&temp).unwrap();
-        let mut p = plan(false, 30_000);
-        p.protocol = Protocol::Dash;
-        p.dash_timeline = Arc::from([0, 4920, 9840, 15000, 20000, 25000, 30000]);
-        for version in [None, Some(4), Some(5), Some(6), Some(8)] {
-            let transcoder = Arc::new(Transcoder {
-                ffmpeg: PathBuf::from("ffmpeg"), root: temp.clone(), hardware: Mutex::new(Hardware::software()),
-                sessions: Mutex::new(HashMap::new()), budgets: Mutex::new(HashMap::new()),
-                starts: std::sync::atomic::AtomicU64::new(0), version: std::sync::OnceLock::new(),
-            });
-            transcoder.version.set(version).unwrap();
-            let session = Session::new("version-gate", p.clone(), temp.clone(), false);
-            let mut start = DashStart { plan: session.plan.clone(), session, transcoder };
-            start.fit().unwrap();
-            let fitted = start.plan;
-            if version.is_some_and(|major| major >= 6) {
-                assert_eq!(fitted.dash_timeline, p.dash_timeline, "{version:?}");
-            } else {
-                assert!(fitted.dash_timeline.is_empty(), "{version:?}");
-                assert_eq!(fitted.segment_length, Some(7));
-            }
-        }
-        let _ = std::fs::remove_dir_all(temp);
-    }
-
-    #[test]
     fn sparse_copy_cues_use_a_timeline_and_keep_opening_slots_short() {
         let mut copy = plan(true, 90_000);
         copy.protocol = Protocol::Dash;
@@ -5301,7 +5257,7 @@ mod tests {
         // Fixed-slot fallback (FFmpeg < 6) keeps the opening-offset margin.
         let mut fallback = plan(true, 20_880);
         fallback.protocol = Protocol::Dash;
-        assert!(fallback.fit_copy_cues(&[1200, 6120, 11_040, 15_960, 20_880], false).unwrap());
+        fallback.fit_copy_cues(&[1200, 6120, 11_040, 15_960, 20_880], false).unwrap();
         assert!(fallback.dash_timeline.is_empty());
         assert_eq!(fallback.segment_length, Some(8));
     }

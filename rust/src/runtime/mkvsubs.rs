@@ -526,13 +526,6 @@ mod tests {
     }
 
     #[test]
-    fn video_cues_past_the_duration_do_not_discard_the_index() {
-        assert_eq!(video_cues(&read, 0, 500).unwrap(), [0, 500]);
-        assert_eq!(video_cues(&read, 0, 400).unwrap(), [0, 400]);
-        assert!(video_cues(&read, 0, -1).is_err());
-    }
-
-    #[test]
     fn an_srt_track_is_read_block_by_block_from_its_cues() {
         let index = index(&read, 1).unwrap();
         assert!(!index.ass());

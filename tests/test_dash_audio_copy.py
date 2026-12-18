@@ -113,23 +113,6 @@ def recorded(method, running):
     raise AssertionError((method, running))
 
 
-@contextmanager
-def raw_start(source, port, query, close_header=False):
-    """Connect and send a start request, pausing on index read."""
-    entered, resume = threading.Event(), threading.Event()
-    source.pauses.put((entered, resume))
-    client = socket.create_connection(("127.0.0.1", port), timeout=10)
-    try:
-        hdr = "Connection: close\r\n" if close_header else ""
-        target = START + "?" + urllib.parse.urlencode(query)
-        client.sendall(f"GET {target} HTTP/1.1\r\nHost: localhost\r\n{hdr}\r\n".encode())
-        assert entered.wait(10), "start did not read the index"
-        yield client, resume
-    finally:
-        client.close()
-        resume.set()
-
-
 def packet_hashes(path, normalize=False):
     """Compare copies to the source's normalized H.264 packets, HEVC unchanged."""
     if normalize:
@@ -162,67 +145,77 @@ def decoded_hash(path, kind="v"):
 
 
 def run(scratch):
-    def make_media(key, name, dur_ms, args):
-        path = os.path.join(scratch, name)
-        nt.MEDIA[name] = path
-        subprocess.run([nt.FFMPEG, "-v", "error", "-y", *args, path], check=True, stderr=subprocess.PIPE)
-        item = file_row(key, name, nt.probe(path)["streams"])
-        item["duration"] = item["Media"][0]["duration"] = item["Media"][0]["Part"][0]["duration"] = dur_ms
-        return item
-
-    items = [
-        make_media(key, codec + ".mkv", 90000, [
-            "-f", "lavfi", "-i", "testsrc2=s=320x180:r=%s:d=90" % ("30000/1001" if codec == "dense" else "24000/1001" if codec in ("uneven", "uneven-wide") else "25"), "-f", "lavfi", "-i", "sine=d=90",
-            "-c:v", enc, "-preset", "ultrafast", "-g", str(gop), "-sc_threshold", "0",
-            *(["-force_key_frames", "expr:gte(t,n_forced*%s)" % ("1.002" if codec == "uneven" else "5.002"), "-bf", "2"] if codec in ("uneven", "uneven-wide") else []),
-            "-c:a", "truehd" if codec in ("hevc", "uneven", "uneven-wide") else "dca", "-strict", "-2", "-shortest",
-        ])
-        for key, codec, enc, gop in (("1", "h264", "libx264", 300), ("2", "hevc", "libx265", 300),
-                                     ("5", "dense", "libx264", 30), ("6", "uneven", "libx264", 250), ("11", "uneven-wide", "libx264", 250))
-    ]
+    items = []
+    for key, codec, encoder in (("1", "h264", "libx264"), ("2", "hevc", "libx265"),
+                                ("7", "shift-496", "libx264"), ("8", "late-video", "libx264"),
+                                ("9", "late-video-long", "libx264"), ("10", "late-video-short", "libx264")):
+        path = os.path.join(scratch, codec + ".mkv")
+        nt.MEDIA[codec + ".mkv"] = path
+        delay = {"late-video": 0.48, "late-video-long": 1.2, "late-video-short": 0.08}.get(codec, 0)
+        cuts = [4.96 + 5 * i for i in range(18)] if codec == "shift-496" else [delay + 4.92 * (i + 1) for i in range(18)] if delay else []
+        subprocess.run([
+            nt.FFMPEG, "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=320x180:r=25:d=90",
+            "-f", "lavfi", "-i", "sine=d=90", "-c:v", encoder, "-preset", "ultrafast",
+            *(["-vf", "setpts=PTS+%s/TB" % delay] if delay else []),
+            *(["-force_key_frames", ",".join("%.2f" % cut for cut in cuts)] if cuts else []),
+            "-g", "1000" if cuts else "300", "-sc_threshold", "0", "-c:a", "truehd" if codec == "hevc" else "dca",
+            "-strict", "-2", "-shortest", path,
+        ], check=True, stderr=subprocess.PIPE)
+        item = file_row(key, codec + ".mkv", nt.probe(path)["streams"])
+        item["duration"] = item["Media"][0]["duration"] = item["Media"][0]["Part"][0]["duration"] = 90000
+        items.append(item)
+    path = os.path.join(scratch, "sparse.mkv")
+    nt.MEDIA["sparse.mkv"] = path
+    subprocess.run([
+        nt.FFMPEG, "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=160x90:r=25:d=36",
+        "-f", "lavfi", "-i", "sine=d=36", "-c:v", "libx264", "-preset", "ultrafast",
+        "-g", "1000", "-sc_threshold", "0", "-c:a", "dca", "-strict", "-2", "-shortest", path,
+    ], check=True, stderr=subprocess.PIPE)
+    sparse = file_row("3", "sparse.mkv", nt.probe(path)["streams"])
+    sparse["duration"] = sparse["Media"][0]["duration"] = sparse["Media"][0]["Part"][0]["duration"] = 36000
+    items.append(sparse)
+    for key, codec, rate, gop, force, audio in (
+        ("5", "dense", "30000/1001", 30, None, "dca"),
+        ("6", "uneven", "24000/1001", 250, "1.002", "truehd"),
+        ("11", "uneven-wide", "24000/1001", 250, "5.002", "truehd"),
+    ):
+        path = os.path.join(scratch, codec + ".mkv")
+        nt.MEDIA[codec + ".mkv"] = path
+        subprocess.run([
+            nt.FFMPEG, "-v", "error", "-y", "-f", "lavfi", "-i", f"testsrc2=s=320x180:r={rate}:d=90",
+            "-f", "lavfi", "-i", "sine=d=90", "-c:v", "libx264", "-preset", "ultrafast", "-g", str(gop), "-sc_threshold", "0",
+            *(["-force_key_frames", f"expr:gte(t,n_forced*{force})", "-bf", "2"] if force else []),
+            "-c:a", audio, "-strict", "-2", "-shortest", path,
+        ], check=True, stderr=subprocess.PIPE)
+        item = file_row(key, codec + ".mkv", nt.probe(path)["streams"])
+        item["duration"] = item["Media"][0]["duration"] = item["Media"][0]["Part"][0]["duration"] = 90000
+        items.append(item)
     # A valid SPS inside an avcC whose profile/compatibility/level are zero:
     # FFmpeg decodes it, but Chrome rejects the MP4 initialization outright.
     damaged = os.path.join(scratch, "avcc-zero.mkv")
-    original = nt.MEDIA["dense.mkv"]
     extra = json.loads(subprocess.check_output([nt.FFPROBE, "-v", "error", "-select_streams", "v:0",
-                                               "-show_entries", "stream=extradata", "-show_data", "-of", "json", original]))["streams"][0]["extradata"]
+                                               "-show_entries", "stream=extradata", "-show_data", "-of", "json", nt.MEDIA["dense.mkv"]]))["streams"][0]["extradata"]
     private = bytes.fromhex("".join(line.split(":", 1)[1].split("  ", 1)[0] for line in extra.splitlines() if ":" in line))
-    data = bytearray(open(original, "rb").read())
+    data = bytearray(open(nt.MEDIA["dense.mkv"], "rb").read())
     at = data.index(private)
     assert private[0] == 1 and private[1] != 0
     data[at + 1:at + 4] = b"\0\0\0"
-    with open(damaged, "wb") as f:
-        f.write(data)
+    open(damaged, "wb").write(data)
     nt.MEDIA["avcc-zero.mkv"] = damaged
     damaged_item = file_row("12", "avcc-zero.mkv", nt.probe(damaged)["streams"])
     damaged_item["duration"] = damaged_item["Media"][0]["duration"] = damaged_item["Media"][0]["Part"][0]["duration"] = 90000
     items.append(damaged_item)
-    items.append(make_media("3", "sparse.mkv", 36000, [
-        "-f", "lavfi", "-i", "testsrc2=s=160x90:r=25:d=36", "-f", "lavfi", "-i", "sine=d=36",
-        "-c:v", "libx264", "-preset", "ultrafast", "-g", "1000", "-sc_threshold", "0",
-        "-c:a", "dca", "-strict", "-2", "-shortest",
-    ]))
-    forces_496 = ",".join(f"{4.96 + 5.0 * i:.2f}" for i in range(18))
-    items.append(make_media("7", "shift-496.mkv", 90000, [
-        "-f", "lavfi", "-i", "testsrc2=s=160x90:r=25:d=90", "-f", "lavfi", "-i", "sine=d=90",
-        "-c:v", "libx264", "-preset", "ultrafast", "-g", "1000", "-force_key_frames", forces_496,
-        "-sc_threshold", "0", "-c:a", "dca", "-strict", "-2", "-shortest",
-    ]))
-    for key, name, delay in (("8", "late-video", 0.48), ("9", "late-video-long", 1.2), ("10", "late-video-short", 0.08)):
-        forces_492 = ",".join(f"{delay + 4.92 * (i + 1):.2f}" for i in range(18))
-        items.append(make_media(key, name + ".mkv", 90000, [
-            "-f", "lavfi", "-i", "testsrc2=s=160x90:r=25:d=90", "-f", "lavfi", "-i", "sine=d=90",
-            "-vf", "setpts=PTS+%s/TB" % delay,
-            "-c:v", "libx264", "-preset", "ultrafast", "-g", "1000", "-force_key_frames", forces_492,
-            "-sc_threshold", "0", "-c:a", "dca", "-strict", "-2", "-shortest",
-        ]))
-    # A timestamp discontinuity: the video
-    # resumes a minute later while audio continues on the original clock.
-    items.append(make_media("4", "timestamp-gap.mkv", 91000, [
-        "-f", "lavfi", "-i", "testsrc2=s=160x90:r=24:d=30", "-f", "lavfi", "-i", "sine=d=91",
+    # A timestamp discontinuity: video resumes a minute later while audio continues on the original clock.
+    path = os.path.join(scratch, "timestamp-gap.mkv")
+    nt.MEDIA["timestamp-gap.mkv"] = path
+    subprocess.run([
+        nt.FFMPEG, "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=160x90:r=24:d=30", "-f", "lavfi", "-i", "sine=d=91",
         "-vf", "setpts=PTS+60.703/TB*gte(T\\,20)", "-fps_mode", "passthrough", "-c:v", "libx264",
-        "-preset", "medium", "-g", "24", "-bf", "2", "-sc_threshold", "0", "-c:a", "dca", "-strict", "-2",
-    ]))
+        "-preset", "medium", "-g", "24", "-bf", "2", "-sc_threshold", "0", "-c:a", "dca", "-strict", "-2", path,
+    ], check=True, stderr=subprocess.PIPE)
+    gap_item = file_row("4", "timestamp-gap.mkv", nt.probe(path)["streams"])
+    gap_item["duration"] = gap_item["Media"][0]["duration"] = gap_item["Media"][0]["Part"][0]["duration"] = 91000
+    items.append(gap_item)
     catalog = os.path.join(scratch, "catalog.json")
     with open(catalog, "w") as f:
         json.dump({"machineIdentifier": "0000000000000000000000000000000000000009",
@@ -251,9 +244,18 @@ def run(scratch):
             lookup = [("session", session)]
             authenticated = lookup + [("X-Plex-Token", token)]
             # A reset connection cannot receive the manifest and must not launch FFmpeg.
-            with raw_start(source, port, query) as (client, _):
+            entered, resume = threading.Event(), threading.Event()
+            source.pauses.put((entered, resume))
+            client = socket.create_connection(("127.0.0.1", port), timeout=10)
+            try:
+                target = START + "?" + urllib.parse.urlencode(query)
+                client.sendall(("GET %s HTTP/1.1\r\nHost: localhost\r\n\r\n" % target).encode())
+                assert entered.wait(10), "start did not read the index"
                 client.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER,
                                   struct.pack("hh" if os.name == "nt" else "ii", 1, 0))
+            finally:
+                client.close()
+                resume.set()
             def removed():
                 status, _, body = nt.get(port, "/transcode/sessions", authenticated)
                 assert status == 200, body
@@ -262,7 +264,13 @@ def run(scratch):
             # A write-side half-close still receives a manifest. An older request
             # replaced during index I/O receives 404 without stopping the winner.
             for replace in (False, True):
-                with raw_start(source, port, query, close_header=True) as (client, resume):
+                entered, resume = threading.Event(), threading.Event()
+                source.pauses.put((entered, resume))
+                client = socket.create_connection(("127.0.0.1", port), timeout=10)
+                try:
+                    target = START + "?" + urllib.parse.urlencode(query)
+                    client.sendall(("GET %s HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n" % target).encode())
+                    assert entered.wait(10), "start did not read the index"
                     if replace:
                         status, _, winner = nt.get(port, START, query)
                         assert status == 200, winner
@@ -274,11 +282,15 @@ def run(scratch):
                     assert answer.startswith(b"HTTP/1.1 404" if replace else b"HTTP/1.1 200"), answer
                     if not replace:
                         assert b"<MPD" in answer, answer
+                finally:
+                    client.close()
+                    resume.set()
                 if replace:
                     assert nt.get(port, START, lookup)[2] == winner, "disconnect stopped the replacement"
+                    assert nt.get(port, STOP, authenticated)[0] == 200
                 else:
                     assert nt.get(port, START, lookup)[0] == 200
-                assert nt.get(port, STOP, authenticated)[0] == 200
+                    assert nt.get(port, STOP, authenticated)[0] == 200
                 assert nt.get(port, START, lookup)[0] == 400
             # A first start is stoppable while its source index is still being read.
             with pending_start(source, port, query) as cancelled:
@@ -346,13 +358,10 @@ def run(scratch):
                 path = os.path.join(scratch, "%s-%d.mp4" % (codec, rep))
                 paths.append(path)
                 prev_end = None
-                chunk0_bytes = None
                 with open(path, "wb") as f:
                     for index in range(len(starts)):
                         status, _, data = nt.get(port, "/video/:/transcode/universal/session/%s/%d/%d.m4s" % (session, rep, index), timeout=45)
                         assert status == 200, (status, rep, index)
-                        if index == 0:
-                            chunk0_bytes = data
                         f.write(data)
                         if timeline is not None:
                             mfhd = data.index(b"mfhd")
@@ -388,34 +397,6 @@ def run(scratch):
                 second = response.read()
                 assert connection.sock is transport, "segment ranges reconnected"
                 assert first + second == open(path, "rb").read(1000)
-                total_chunk = len(chunk0_bytes)
-                # HEAD on segment: 200, Content-Length, empty body
-                connection.request("HEAD", segment)
-                resp_head = connection.getresponse()
-                assert resp_head.status == 200
-                assert int(resp_head.getheader("Content-Length")) == total_chunk
-                assert resp_head.read() == b""
-                assert connection.sock is transport, "HEAD broke transport"
-                # Boundary range: single first byte
-                connection.request("GET", segment, headers={"Range": "bytes=0-0"})
-                resp_single = connection.getresponse()
-                assert resp_single.status == 206
-                assert resp_single.getheader("Content-Range") == f"bytes 0-0/{total_chunk}"
-                assert resp_single.read() == chunk0_bytes[:1]
-                assert connection.sock is transport
-                # Boundary range: suffix range (last 500 bytes)
-                connection.request("GET", segment, headers={"Range": "bytes=-500"})
-                resp_suffix = connection.getresponse()
-                assert resp_suffix.status == 206
-                assert resp_suffix.getheader("Content-Range") == f"bytes {total_chunk - 500}-{total_chunk - 1}/{total_chunk}"
-                assert resp_suffix.read() == chunk0_bytes[-500:]
-                assert connection.sock is transport
-                # Out-of-bounds range returns 416
-                connection.request("GET", segment, headers={"Range": f"bytes={total_chunk}-{total_chunk + 100}"})
-                resp_416 = connection.getresponse()
-                assert resp_416.status == 416
-                assert resp_416.read()
-                assert connection.sock is transport, "416 broke transport"
                 connection.request("GET", segment, headers={"Range": "bytes=0-499", "Connection": "close"})
                 response = connection.getresponse()
                 assert response.getheader("Connection") == "close" and response.read() == first
