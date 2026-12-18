@@ -1454,7 +1454,7 @@ impl Runtime {
             soft_subtitle: None,
             incomplete_segments: false,
             copyts: false,
-            segment_length_ms: Some(1000),
+            segment_length: Some(1),
             dash_timeline: Default::default(),
             silent_audio: false,
             account: self.viewer.id,

@@ -12853,30 +12853,41 @@ rex keeps `-use_timeline 0` and reads each chunk's `sidx`.
 
 ### Indexed Matroska audio conversion with copied DASH video (2026-10-30)
 
-Fixed DASH slots can trigger unnecessary video encoding when source keyframes
-are farther apart. rex reads the Matroska index with bounded Range requests to
-fit slots to the video cues. Regular spacing uses fixed slots; sparse or uneven
-cues use a static `SegmentTimeline`, copying video while converting audio.
+A playback started with H.264 copy and DTS-to-AAC,
+then the long-GOP check above switched it to video encoding. An audio-only FFmpeg
+policy rejected that fallback. The video codec was compatible; five-second DASH
+slots were too short for its keyframes.
 
-FFmpeg keeps separate fragmented MP4 tracks with continuous muxer state and
-absolute timestamps; edit lists would apply B-frame offsets twice at jumps.
-Starts and seeks probe packet origins because FFmpeg cuts relative to each
-track's first timestamp. The same timeline drives the manifest, lookup,
-seeks and pruning.
+For recorded Matroska files with video cues, rex now reads the SeekHead, Info,
+Tracks and Cues using bounded Range reads before starting DASH. The largest gap
+between video cues (including the beginning and tail), plus the opening video
+offset, leaves existing five-second slots unchanged below 4.5 seconds. Above
+that threshold it sets a minimum slot length, rounded up with one second of
+margin. Sparse cues lengthen fixed slots; they can
+start slowly because a complete chunk must be produced before delivery. Media
+bytes stream from disk, so a long slot is not loaded into memory per request.
+The same length
+drives the manifest, FFmpeg, segment lookup and seeks. Index reads occur outside
+the runtime lock. Other containers, missing indexes and live streams retain the
+existing behavior; this is not a universal prohibition on video conversion.
 
-Fitted plans keep the five-second buffer cap. Index gaps over two minutes
-retain default slots. Closed segments are served without reading the remote tail;
-a long opening GOP must still be read. Missing indexes, other containers and
-live streams retain their existing behavior.
+A DASH start registers a preparing session before releasing the runtime lock for
+those reads. Stop and newer starts invalidate that exact session. After reading,
+rex publishes the fitted plan only if the preparing session still owns the id;
+otherwise it answers 404 and starts no FFmpeg. After the reads, rex also checks
+for a connection error before launching FFmpeg. Read-side EOF alone does not
+cancel the start: a client can half-close its write side and still receive the
+manifest. A failed manifest
+write stops only that request's session, leaving any replacement running.
+A preparing session exposes no
+manifest or segments. The generated-media suite delays the source's index reads
+to check cancellation and replacement, and runs in the Linux and Windows CI jobs.
 
-Index reads run outside the runtime lock. Stop or replacement invalidates a
-preparing session; it publishes no manifest or segments and cannot launch after
-cancellation. A failed manifest write stops only that start. A read-side
-half-close alone does not cancel it.
-
-`test_dash_audio_copy.py` checks packet/frame preservation, AAC output, sparse
-cues, timestamp jumps, seeks, cancellation and opening delivery with the tail
-blocked. Public-MPD decoding and seeking require a DASH reader (`REX_DASH_CLIENT`).
+`tests/test_dash_audio_copy.py` generates H.264 and HEVC with long keyframe gaps
+and DTS/TrueHD audio. It replays the recorded DASH request with the target codecs,
+checks the AAC output and every copied video packet hash, decodes the full
+output and requests a later segment first to exercise seeking. This is local
+generated-media validation.
 
 Index reads reuse the initial 64 KiB and fetch an uncached table's opening
 64 KiB with its header, reading only the missing remainder for larger tables.
@@ -12899,9 +12910,12 @@ with rex's own explanation. A wrapper's restriction must be set in the preferenc
 A fixed duration based on the largest gap can still merge chunks when rounded
 or uneven keyframes fall before a slot boundary, triggering video encoding.
 Gaps below 4.5 seconds retain the existing five-second slots. Larger gaps
-use fitted fixed slots only when cues, including the opening, share a grid;
-otherwise explicit cue times preserve video copy. The first cue starts video
-rather than cutting an empty opening segment.
+use fitted fixed whole-second slots only when cues start at zero on an exact
+whole-second grid; otherwise explicit cue times (`SegmentTimeline` with `-f tee`
+and per-track `segment` muxers, edit lists disabled) preserve video copy. Starts
+and seeks probe packet origins via `framecrc` because `segment` cuts relative to
+each track's first packet. The first cue starts video rather than cutting an
+empty opening segment.
 
 Cue grouping limits command-line size: 1000 slots on Windows and 4000 on Unix.
 Variable cuts require FFmpeg 6 or newer; older or unidentified versions use

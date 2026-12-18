@@ -317,9 +317,9 @@ pub(crate) struct Plan {
     pub incomplete_segments: bool,
     /// The client's `copyts=1`: a Matroska stream keeps the title's clock from its `offset`.
     pub copyts: bool,
-    /// The session's segment length in milliseconds, kept when a forced conversion (`Session::plan_now`) would
+    /// The session's segment length, kept when a forced conversion (`Session::plan_now`) would
     /// otherwise change it under the playlist the player already has.
-    pub segment_length_ms: Option<u32>,
+    pub segment_length: Option<u32>,
     /// Indexed copy boundaries in milliseconds, including zero and the title end.
     pub dash_timeline: Arc<[i64]>,
     /// The live source has no audio now: a silent track of the plan's layout takes its place.
@@ -572,9 +572,8 @@ impl Plan {
     pub fn mpd(&self, session: &str, started: f64) -> String {
         let length = self.segment_seconds();
         let duration = dash_duration(self.duration_ms);
-        let (scale, slot) = if self.segment_ms() % 1000 == 0 { (1, self.segment_ms() / 1000) } else { (1000, self.segment_ms()) };
         let template = if self.dash_timeline.is_empty() { format!(
-            "\t\t\t<SegmentTemplate timescale=\"{scale}\" duration=\"{slot}\" initialization=\"session/{session}/$RepresentationID$/header\" media=\"session/{session}/$RepresentationID$/$Number$.m4s\" startNumber=\"0\">\n\t\t\t</SegmentTemplate>\n"
+            "\t\t\t<SegmentTemplate timescale=\"1\" duration=\"{length}\" initialization=\"session/{session}/$RepresentationID$/header\" media=\"session/{session}/$RepresentationID$/$Number$.m4s\" startNumber=\"0\">\n\t\t\t</SegmentTemplate>\n"
         ) } else {
             let entries = self.dash_timeline.windows(2).map(|pair| {
                 format!("\t\t\t\t\t<S t=\"{}\" d=\"{}\"/>\n", pair[0], pair[1] - pair[0])
@@ -617,16 +616,15 @@ impl Plan {
             // A live remux's segment is as long as its source's GOP allows, and players start
             // this far below the live edge: one segment, as close to FFmpeg's reader as it goes.
             if !self.dash_timeline.is_empty() {
-                let max = max_gap_ms(&self.dash_timeline);
-                if self.dash_timeline.len() >= 2 { (max.max(0) as u64).div_ceil(1000) } else { u64::from(DASH_COPY_SEGMENT) }
-            } else if self.live() { u64::from(length) } else { (self.segment_ms() as u64 * 2).div_ceil(1000) },
+                if self.dash_timeline.len() >= 2 { (max_gap_ms(&self.dash_timeline).max(0) as u64).div_ceil(1000) } else { u64::from(DASH_COPY_SEGMENT) }
+            } else if self.live() { u64::from(length) } else { u64::from(length * 2) },
             // Ours, not the reference's 2x segment: Plex Web's Shaka player starts only
             // once max(minBufferTime, 2 s) is buffered, so PT10S held every start for
             // two 5 s segments (6.3 s to first frame on the test host, measured). A fitted
             // slot is longer than that and no reason to buffer more: at PT12S a seek into the
             // middle of a 12 s slot sat 4-8 s on 5.7 s of buffer until the next chunk closed
             // (Plex Web on the test rig, 2026-11-07); at PT5S it goes on from the chunk it has.
-            self.segment_ms().min(i64::from(DASH_COPY_SEGMENT) * 1000) as f64 / 1000.0
+            length.min(DASH_COPY_SEGMENT)
         );
         let mut id = 0;
         if let Some(video) = self.video.as_ref() {
@@ -672,85 +670,85 @@ impl Plan {
     }
 
     pub fn segment_seconds(&self) -> u32 {
-        (self.segment_ms() as u32).div_ceil(1000)
-    }
-
-    fn segment_ms(&self) -> i64 {
-        if let Some(length) = self.segment_length_ms {
-            return i64::from(length);
+        if let Some(length) = self.segment_length {
+            return length;
         }
-        let seconds = match (self.protocol, self.video.as_ref().is_none_or(|video| video.copy)) {
+        match (self.protocol, self.video.as_ref().is_none_or(|video| video.copy)) {
             (_, false) => TRANSCODE_SEGMENT,
-            // Live copy uses shorter slots so clients stay near the live edge.
+            // A live DASH remux too: a 5 s cut waits for the keyframe after it, which a channel's
+            // backlog of 2 s segments did not hold, and the first video chunk came 2.1 s after
+            // start.mpd where audio's came at once (probes/shaka_live_dash.py, 2026-10-27).
             (_, true) if self.live() => LIVE_COPY_SEGMENT,
             (Protocol::Dash, true) => DASH_COPY_SEGMENT,
             (Protocol::Hls | Protocol::File | Protocol::Http, true) => COPY_SEGMENT,
-        };
-        i64::from(seconds) * 1000
+        }
     }
 
     /// Uneven cues need explicit cuts: rounding their largest gap into a fixed
     /// duration can skip a keyframe, merging video slots while audio keeps counting.
     /// Returns `true` when uneven cues needed variable timing but `can_timeline` was false.
-    fn fit_copy_segments(&mut self, can_timeline: bool) -> bool {
-        if self.protocol != Protocol::Dash || self.live() { return false; }
-        let Some(video) = self.video.as_ref().filter(|video| video.copy) else { return false };
+    fn fit_copy_segments(&mut self, can_timeline: bool) -> Result<bool, String> {
+        if self.protocol != Protocol::Dash || self.live() { return Ok(false); }
+        let Some(video) = self.video.as_ref().filter(|video| video.copy) else { return Ok(false) };
         let begun = Instant::now();
         let read = |offset, length| {
             let remaining = Duration::from_secs(5).checked_sub(begun.elapsed()).filter(|time| !time.is_zero()).ok_or("video index read budget exhausted")?;
             read_range_with_timeout(&self.url, self.auth.as_deref(), offset, length, remaining)
         };
         let skipped = match super::mkvsubs::video_cues(&read, video.index, self.duration_ms) {
-            Ok(cues) => self.fit_copy_cues(&cues, can_timeline),
-            Err(error) if error.contains("answered 200 to a range") => {
-                info!("TRANSCODE video index unavailable: {error}; retaining default slots");
-                false
-            }
-            Err(error) => {
-                debug!("TRANSCODE video index unavailable: {error}; retaining default slots");
-                false
-            }
+            Ok(cues) => self.fit_copy_cues(&cues, can_timeline)?,
+            // A source that ignores Range keeps the default slots, so a long keyframe gap still
+            // converts the video there: said at INFO, since a debug line never reached anyone
+            // (a `python3 -m http.server` source on the test rig, 2026-11-07). An MP4 or a file
+            // with no index is the ordinary case and stays at debug.
+            Err(error) if error.contains("answered 200 to a range") => { info!("TRANSCODE video index unavailable: {error}; retaining default slots"); false }
+            Err(error) => { debug!("TRANSCODE video index unavailable: {error}; retaining default slots"); false }
         };
         debug!("TRANSCODE video index fitted in {:.3}s", begun.elapsed().as_secs_f64());
-        skipped
+        Ok(skipped)
     }
 
-    /// An index that stops early must not create a title-sized copy slot.
+    /// A fitted slot above this keeps the default slots instead: the first segment waits for two
+    /// slots of media, and a slot this long is an index that stops early (a cut-off Cues element, a
+    /// video track much shorter than the container), not a keyframe gap a player could sit through.
     const FITTED_SLOT_CAP_MS: i64 = 120_000;
 
-    fn fit_copy_gap(&mut self, gap_ms: i64) {
-        if gap_ms < 4500 { return; }
+    fn fit_copy_gap(&mut self, gap_ms: i64) -> Result<(), String> {
+        if gap_ms < 4500 { return Ok(()); }
         if gap_ms > Self::FITTED_SLOT_CAP_MS {
             info!("TRANSCODE video index: a {gap_ms} ms gap is past the {} s slot cap; retaining default slots", Self::FITTED_SLOT_CAP_MS / 1000);
-            return;
+            return Ok(());
         }
-        self.segment_length_ms = Some((((gap_ms + 1999) / 1000).max(i64::from(DASH_COPY_SEGMENT)) * 1000) as u32);
+        let seconds = gap_ms.max(0).checked_add(1999).ok_or("rex: video gap overflow")? / 1000;
+        self.segment_length = Some(u32::try_from(seconds.max(i64::from(DASH_COPY_SEGMENT))).map_err(|_| "rex: video gap overflow")?);
+        Ok(())
     }
 
-    fn fit_copy_cues(&mut self, cues: &[i64], can_timeline: bool) -> bool {
+    fn fit_copy_cues(&mut self, cues: &[i64], can_timeline: bool) -> Result<bool, String> {
         let gap = max_gap_ms(cues);
         let opening = cues.first().copied().unwrap_or(0);
         let fitted_gap = gap.max(opening).saturating_add(opening);
         if fitted_gap > Self::FITTED_SLOT_CAP_MS {
-            self.fit_copy_gap(fitted_gap);
-            return false;
+            self.fit_copy_gap(fitted_gap)?;
+            return Ok(false);
         }
         // Leave ordinary short-GOP files on their existing five-second slots.
         // Include the opening offset so delayed video cannot consume that margin.
-        if fitted_gap < 4500 { return false; }
-        // A fixed template needs the opening keyframe on its grid too. A
-        // shorter lead-in shifts every later cut, even with a regular cadence.
-        let regular = cues.first() == Some(&0) && cues[..cues.len() - 1].windows(2).all(|pair| pair[1] - pair[0] == gap);
+        if fitted_gap < 4500 { return Ok(false); }
+        // A fixed template needs whole-second spacing starting at zero; fractional
+        // or uneven cues use the variable timeline (or a padded fixed slot on FFmpeg < 6).
+        let regular = gap % 1000 == 0 && cues.first() == Some(&0)
+            && cues[..cues.len() - 1].windows(2).all(|pair| pair[1] - pair[0] == gap);
         if (1000..=20_000).contains(&gap) && regular {
-            self.segment_length_ms = Some(gap as u32);
-            false
+            self.segment_length = Some((gap / 1000) as u32);
+            Ok(false)
         } else if can_timeline {
             self.fit_copy_timeline(cues, if cfg!(windows) { 1000 } else { 4000 });
-            false
+            Ok(false)
         } else {
             // Preserve the opening-offset margin when falling back to fixed slots.
-            self.fit_copy_gap(fitted_gap);
-            true
+            self.fit_copy_gap(fitted_gap)?;
+            Ok(true)
         }
     }
 
@@ -770,13 +768,13 @@ impl Plan {
         }
         times.push(self.duration_ms);
         self.dash_timeline = times.into();
-        self.segment_length_ms = Some(DASH_COPY_SEGMENT * 1000);
+        self.segment_length = Some(DASH_COPY_SEGMENT);
         debug!("TRANSCODE uneven video index: using variable DASH copy segments on the source timeline");
     }
 
     fn segment_start_ms(&self, index: i64) -> i64 {
         if self.dash_timeline.is_empty() {
-            index * self.segment_ms()
+            index * self.segment_seconds() as i64 * 1000
         } else {
             usize::try_from(index).ok().and_then(|index| self.dash_timeline.get(index)).copied().unwrap_or(self.duration_ms)
         }
@@ -792,7 +790,7 @@ impl Plan {
         if self.live() {
             return i64::MAX;
         }
-        let length = self.segment_ms();
+        let length = self.segment_seconds() as i64 * 1000;
         ((self.duration_ms.max(1) + length - 1) / length).max(1)
     }
 
@@ -972,8 +970,7 @@ pub(crate) fn ffmpeg_run_args(plan: &Plan, path: Path, hardware: &Hardware, star
 }
 
 fn ffmpeg_run_args_at(plan: &Plan, path: Path, hardware: &Hardware, start: i64, run: u64, dir: &std::path::Path, origins: Option<&[f64]>) -> Vec<String> {
-    let length = plan.segment_ms() as f64 / 1000.0;
-    let segment_seconds = plan.segment_seconds() as i64;
+    let length = plan.segment_seconds() as i64;
     // A scheduled channel's run reads the clip its first segment airs in (`playout.rs`): the plan
     // as it is for that file -- its input, and its picture's HDR, scan and depth for the filters
     // -- converted to the plan's one output. Past the last clip the channel is a slate.
@@ -983,8 +980,8 @@ fn ffmpeg_run_args_at(plan: &Plan, path: Path, hardware: &Hardware, start: i64, 
     // ponytail: that reconnect per programme is not measured on Plex Desktop or HTPC.
     let scheduled = plan.playout.as_ref().map(|playout| {
         let segment = if plan.protocol == Protocol::Http { playout.first_segment() } else { start };
-        playout.run(segment, segment_seconds, super::livetv::clock() as f64).unwrap_or(super::playout::Run {
-            input: None, seek: 0.0, take: (segment_seconds * 30) as f64, audio: false, hdr: false, interlaced: false, bit_depth: 8, burst: 0.0,
+        playout.run(segment, length, super::livetv::clock() as f64).unwrap_or(super::playout::Run {
+            input: None, seek: 0.0, take: (length * 30) as f64, audio: false, hdr: false, interlaced: false, bit_depth: 8, burst: 0.0,
         })
     });
     let owned;
@@ -1274,7 +1271,7 @@ fn ffmpeg_run_args_at(plan: &Plan, path: Path, hardware: &Hardware, start: i64, 
             }
             let rate = format!("{}k", video.bitrate);
             let buffer = format!("{}k", video.bitrate * 2);
-            let gop = ((video.frame_rate.max(1.0)) * length).round() as i64;
+            let gop = ((video.frame_rate.max(1.0)) * length as f64).round() as i64;
             if device.is_some() && path != Path::Software {
                 push(&mut args, &["-c:v", "h264_vaapi", "-rc_mode", "VBR", "-b:v", &rate, "-maxrate", &rate, "-bufsize", &buffer, "-profile:v", "high"]);
             } else if mediacodec {
@@ -1588,24 +1585,12 @@ impl Session {
         })
     }
 
-    fn manifest(&self, plan: &Plan) -> Response {
-        let (body, content_type) = match plan.protocol {
-            Protocol::Dash => (plan.mpd(&self.id, self.started), "application/dash+xml"),
-            Protocol::Hls => (plan.master_playlist(&self.id), "application/vnd.apple.mpegurl"),
-            _ => return Response::error(400, "rex: no manifest"),
-        };
-        let mut response = Response::bytes(200, content_type);
-        response.body = body.into_bytes();
-        response.headers.push(("Cache-Control".to_string(), "no-cache".to_string()));
-        response
-    }
-
     /// The plan a run goes by: the session's, with each copied stream a failed copy has turned
     /// into a conversion, on the segment length the player already has.
     pub fn plan_now(&self) -> Plan {
         let mut plan = self.plan.clone();
         let (audio, video) = self.forced.lock().map(|forced| *forced).unwrap_or_default();
-        plan.segment_length_ms = Some(self.plan.segment_ms() as u32);
+        plan.segment_length = Some(self.plan.segment_seconds());
         plan.silent_audio = self.silent.load(Ordering::SeqCst) && plan.audio.is_some();
         if let Some(stream) = plan.audio.as_mut().filter(|stream| (audio || plan.silent_audio) && stream.copy) {
             stream.copy = false;
@@ -2301,19 +2286,20 @@ impl DashStart {
     }
 
     /// Read the source index outside the runtime lock before publishing its timing.
-    pub fn fit(&mut self) {
+    pub fn fit(&mut self) -> Result<(), String> {
         let can_timeline = self.transcoder.version().is_some_and(|major| major >= 6);
-        let mut skipped = self.plan.fit_copy_segments(can_timeline);
+        let mut skipped = self.plan.fit_copy_segments(can_timeline)?;
         if !can_timeline && !self.plan.dash_timeline.is_empty() {
             let gap = max_gap_ms(&self.plan.dash_timeline);
             self.plan.dash_timeline = Arc::default();
-            self.plan.segment_length_ms = None;
-            self.plan.fit_copy_gap(gap);
+            self.plan.segment_length = None;
+            self.plan.fit_copy_gap(gap)?;
             skipped = true;
         }
         if skipped {
             warning!("TRANSCODE {}: variable DASH timing requires FFmpeg 6 or newer; using fixed slots", self.session.id);
         }
+        Ok(())
     }
 
     /// Called with the runtime lock held again, before another route can stop the launch.
@@ -2329,8 +2315,11 @@ impl DashStart {
         sessions.insert(session.id.clone(), Arc::clone(&session));
         drop(sessions);
         self.session = Arc::clone(&session);
-        let response = session.manifest(&session.plan);
+        let manifest = session.plan.mpd(&session.id, session.started);
         self.transcoder.start_registered(&session);
+        let mut response = Response::bytes(200, "application/dash+xml");
+        response.body = manifest.into_bytes();
+        response.headers.push(("Cache-Control".to_string(), "no-cache".to_string()));
         response
     }
 }
@@ -3181,7 +3170,7 @@ impl Transcoder {
     /// One run's monitor: notes each segment as the next one opens, throttles, and on an
     /// early failure moves the session down the ladder.
     fn watch(self: Arc<Self>, session: Arc<Session>, run: u64, start: i64, path: Path, errors: std::sync::mpsc::Receiver<String>) {
-        let length = session.plan.segment_ms() as f64 / 1000.0;
+        let length = session.plan.segment_seconds() as f64;
         let duration = session.plan.duration_ms as f64 / 1000.0;
         let end = if session.plan.live() { f64::INFINITY } else { duration.max(length) };
         let timeline = !session.plan.dash_timeline.is_empty();
@@ -3197,11 +3186,11 @@ impl Transcoder {
         let mut next = start;
         let mut progressed = Instant::now();
         // A slot fitted to the index (`fit_copy_gap`, the only way a DASH copy gets a
-        // `segment_length_ms`) already holds every keyframe gap, so its chunks need no late check
+        // `segment_length`) already holds every keyframe gap, so its chunks need no late check
         // and are served as they close: the check held each one back until the next had
         // closed too, a whole slot of media before the first frame (24 s on the test rig's
         // 61 s slots, where the chunk itself was done at 14 s; 2026-11-07).
-        let copied_dash = session.plan.protocol == Protocol::Dash && !timeline && session.plan.segment_length_ms.is_none()
+        let copied_dash = session.plan.protocol == Protocol::Dash && !timeline && session.plan.segment_length.is_none()
             && session.plan_now().video.is_some_and(|video| video.copy);
         // Since when the player has been waiting on this run's subtitle hold.
         let mut waited: Option<Instant> = None;
@@ -3498,7 +3487,7 @@ impl Transcoder {
             return Err(404);
         }
         session.touch();
-        let length = session.plan.segment_ms() as f64 / 1000.0;
+        let length = session.plan.segment_seconds() as f64;
         let deadline = Instant::now() + Duration::from_secs(45);
         let ticket = match session.state.lock() {
             Ok(mut state) => {
@@ -4425,7 +4414,7 @@ impl Runtime {
             incomplete_segments: query.get("X-Plex-Incomplete-Segments").map(String::as_str) == Some("1")
                 || headers.get("x-plex-incomplete-segments").map(String::as_str) == Some("1"),
             copyts: query.get("copyts").map(String::as_str) == Some("1"),
-            segment_length_ms: None,
+            segment_length: None,
             dash_timeline: Arc::default(),
             silent_audio: false,
             account: self.viewer.id,
@@ -4709,13 +4698,20 @@ impl Runtime {
             let Some(session) = session else {
                 return Some(Response::error(400, "rex: no session"));
             };
+            let (manifest, content_type) = match session.plan.protocol {
+                Protocol::Dash => (session.plan.mpd(&session.id, session.started), "application/dash+xml"),
+                Protocol::Hls => {
+                    let mut plan = session.plan.clone();
+                    plan.incomplete_segments = query.get("X-Plex-Incomplete-Segments").is_some_and(|value| value == "1");
+                    (plan.master_playlist(&session.id), "application/vnd.apple.mpegurl")
+                }
+                _ => return Some(Response::error(400, "rex: no manifest")),
+            };
             session.touch();
-            if session.plan.protocol == Protocol::Hls {
-                let mut plan = session.plan.clone();
-                plan.incomplete_segments = query.get("X-Plex-Incomplete-Segments").is_some_and(|value| value == "1");
-                return Some(session.manifest(&plan));
-            }
-            return Some(session.manifest(&session.plan));
+            let mut response = Response::bytes(200, content_type);
+            response.body = manifest.into_bytes();
+            response.headers.push(("Cache-Control".to_string(), "no-cache".to_string()));
+            return Some(response);
         }
         match leaf {
             // Plex Desktop names no extension for `http` (its web client's `{dash: ".mpd",
@@ -4799,8 +4795,8 @@ impl Runtime {
                     return Some(response);
                 }
                 if plan.protocol == Protocol::Dash && !plan.live() && plan.video.as_ref().is_some_and(|video| video.copy) {
-                    match transcoder.register(&id, plan, true) {
-                        Ok(session) => self.pending_dash_start = Some(DashStart { plan: session.plan.clone(), session, transcoder }),
+                    match transcoder.register(&id, plan.clone(), true) {
+                        Ok(session) => self.pending_dash_start = Some(DashStart { session, plan, transcoder }),
                         Err(error) => {
                             self.release_stream_admission(self.viewer.id, &playback);
                             error!("TRANSCODE {id}: {error}");
@@ -4817,7 +4813,14 @@ impl Runtime {
                         return Some(Response::error(500, "rex: transcode failed"));
                     }
                 };
-                Some(session.manifest(&session.plan))
+                let manifest = match session.plan.protocol {
+                    Protocol::Dash => session.plan.mpd(&session.id, session.started),
+                    _ => session.plan.master_playlist(&session.id),
+                };
+                let mut response = Response::bytes(200, content_type);
+                response.body = manifest.into_bytes();
+                response.headers.push(("Cache-Control".to_string(), "no-cache".to_string()));
+                Some(response)
             }
             "session" => {
                 let id = segments.get(5).copied().unwrap_or_default();
@@ -5031,7 +5034,7 @@ mod tests {
             soft_subtitle: None,
             incomplete_segments: true,
             copyts: false,
-            segment_length_ms: None,
+            segment_length: None,
             dash_timeline: Arc::default(),
             silent_audio: false,
             account: accounts::OWNER,
@@ -5132,14 +5135,14 @@ mod tests {
         for (gap, seconds) in [(0, 5), (4499, 5), (4500, 6), (4920, 6), (5000, 6), (12_001, 14), (20_000, 21), (90_000, 91), (120_000, 121), (120_001, 5), (7_200_000, 5)] {
             let mut copy = plan(true, 90_000);
             copy.protocol = Protocol::Dash;
-            copy.fit_copy_gap(gap);
+            copy.fit_copy_gap(gap).unwrap();
             assert_eq!(copy.segment_seconds(), seconds);
         }
         let mut copy = plan(true, 90_000);
         copy.protocol = Protocol::Dash;
-        copy.fit_copy_gap(90_000);
+        copy.fit_copy_gap(90_000).unwrap();
         // Past the cap, a gap no u32 holds included, the slot it had stays and nothing errs.
-        copy.fit_copy_gap(i64::MAX);
+        copy.fit_copy_gap(i64::MAX).unwrap();
         assert_eq!(copy.segment_seconds(), 91);
         assert!(copy.video.as_ref().unwrap().copy);
         // The slot grows; what the player must buffer before it plays does not.
@@ -5158,14 +5161,14 @@ mod tests {
         ] {
             let mut copy = plan(true, *cues.last().unwrap());
             copy.protocol = Protocol::Dash;
-            copy.fit_copy_cues(&cues, true);
+            copy.fit_copy_cues(&cues, true).unwrap();
             assert!(copy.dash_timeline.is_empty(), "{cues:?}");
-            assert_eq!(copy.segment_length_ms, None, "{cues:?}");
-            assert_eq!(copy.segment_ms(), 5000);
+            assert_eq!(copy.segment_length, None, "{cues:?}");
+            assert_eq!(copy.segment_seconds(), 5);
         }
         let mut delayed = plan(true, 16_000);
         delayed.protocol = Protocol::Dash;
-        delayed.fit_copy_cues(&[500, 4500, 8500, 12_500, 16_000], true);
+        delayed.fit_copy_cues(&[500, 4500, 8500, 12_500, 16_000], true).unwrap();
         assert!(!delayed.dash_timeline.is_empty(), "the opening offset consumes the safety margin");
     }
 
@@ -5175,16 +5178,23 @@ mod tests {
             vec![0, 3000, 13_000, 23_000, 30_000],
             vec![0, 10_427, 20_854, 31_282, 41_709, 45_000],
             vec![0, 4960, 9960, 14_960, 19_960, 24_000],
+            vec![0, 4920, 9840, 14_760],
         ] {
             let mut copy = plan(true, *cues.last().unwrap());
             copy.protocol = Protocol::Dash;
-            copy.fit_copy_cues(&cues, true);
+            copy.fit_copy_cues(&cues, true).unwrap();
             assert!(!copy.dash_timeline.is_empty(), "{cues:?}");
             assert!(copy.dash_timeline.iter().all(|time| cues.contains(time)));
             assert_eq!(copy.segment_start_ms(1), cues[1]);
         }
+        // Whole-second regular grids starting at zero stay on fixed SegmentTemplate slots.
+        let mut regular = plan(true, 18_000);
+        regular.protocol = Protocol::Dash;
+        regular.fit_copy_cues(&[0, 6000, 12_000, 18_000], true).unwrap();
+        assert!(regular.dash_timeline.is_empty());
+        assert_eq!(regular.segment_length, Some(6));
         let mut copy = plan(true, 20_880);
-        copy.fit_copy_cues(&[1200, 6120, 11_040, 15_960, 20_880], true);
+        copy.fit_copy_cues(&[1200, 6120, 11_040, 15_960, 20_880], true).unwrap();
         assert_eq!(copy.dash_timeline[1], 6120, "a delayed first frame is not a segment boundary");
     }
 
@@ -5199,7 +5209,7 @@ mod tests {
         copy.duration_ms = 0;
         assert!(copy.mpd("live", 0.0).contains("minBufferTime=\"PT4S\""));
         copy.duration_ms = 90_000;
-        copy.segment_length_ms = Some(6000);
+        copy.segment_length = Some(6);
         assert!(copy.mpd("fitted", 0.0).contains("minBufferTime=\"PT5S\""));
     }
 
@@ -5249,59 +5259,16 @@ mod tests {
             transcoder.version.set(version).unwrap();
             let session = Session::new("version-gate", p.clone(), temp.clone(), false);
             let mut start = DashStart { plan: session.plan.clone(), session, transcoder };
-            start.fit();
+            start.fit().unwrap();
             let fitted = start.plan;
             if version.is_some_and(|major| major >= 6) {
                 assert_eq!(fitted.dash_timeline, p.dash_timeline, "{version:?}");
             } else {
                 assert!(fitted.dash_timeline.is_empty(), "{version:?}");
-                assert_eq!(fitted.segment_length_ms, Some(7000));
+                assert_eq!(fitted.segment_length, Some(7));
             }
         }
         let _ = std::fs::remove_dir_all(temp);
-    }
-
-    #[test]
-    fn fractional_dash_slots_keep_seek_and_manifest_clocks_together() {
-        let mut copy = plan(true, 90_000);
-        copy.protocol = Protocol::Dash;
-        copy.segment_length_ms = Some(1001);
-        assert_eq!(copy.segment_start_ms(2000), 2_002_000);
-        assert_eq!(copy.segment_count(), 90);
-        let manifest = copy.mpd("fractional", 0.0);
-        assert!(manifest.contains("timescale=\"1000\" duration=\"1001\""));
-        assert!(manifest.contains("minBufferTime=\"PT1.001S\""));
-        let args = ffmpeg_args(&copy, Path::Software, &Hardware::software(), 6, std::path::Path::new("/tmp/x"));
-        assert_eq!(args[args.iter().position(|arg| arg == "-ss").unwrap() + 1], "6.006");
-        assert_eq!(args[args.iter().position(|arg| arg == "-seg_duration").unwrap() + 1], "1.001");
-    }
-
-    #[test]
-    fn forced_conversion_preserves_fractional_segment_duration_and_keyframe_cadence() {
-        let mut copy = plan(true, 90_000);
-        copy.protocol = Protocol::Dash;
-        copy.segment_length_ms = Some(1001);
-        let session = Session::new("test-forced", copy, std::path::PathBuf::from("/tmp/test"), false);
-        session.forced.lock().unwrap().1 = true;
-        let converted = session.plan_now();
-        assert_eq!(converted.segment_length_ms, Some(1001));
-        assert_eq!(converted.segment_ms(), 1001);
-        assert!(!converted.video.as_ref().unwrap().copy);
-        let args = ffmpeg_args(&converted, Path::Software, &Hardware::software(), 6, std::path::Path::new("/tmp/x"));
-        assert_eq!(args[args.iter().position(|arg| arg == "-ss").unwrap() + 1], "6.006");
-        assert_eq!(args[args.iter().position(|arg| arg == "-seg_duration").unwrap() + 1], "1.001");
-        assert_eq!(args[args.iter().position(|arg| arg == "-force_key_frames").unwrap() + 1], "expr:gte(t,n_forced*1.001)");
-        assert_eq!(args[args.iter().position(|arg| arg == "-g").unwrap() + 1], "24");
-
-        let mut copy_2997 = plan(true, 90_000);
-        copy_2997.protocol = Protocol::Dash;
-        copy_2997.segment_length_ms = Some(1001);
-        copy_2997.video.as_mut().unwrap().frame_rate = 30000.0 / 1001.0;
-        let session_2997 = Session::new("test-forced-2997", copy_2997, std::path::PathBuf::from("/tmp/test2"), false);
-        session_2997.forced.lock().unwrap().1 = true;
-        let converted_2997 = session_2997.plan_now();
-        let args_2997 = ffmpeg_args(&converted_2997, Path::Software, &Hardware::software(), 6, std::path::Path::new("/tmp/x"));
-        assert_eq!(args_2997[args_2997.iter().position(|arg| arg == "-g").unwrap() + 1], "30");
     }
 
     #[test]
@@ -5334,9 +5301,9 @@ mod tests {
         // Fixed-slot fallback (FFmpeg < 6) keeps the opening-offset margin.
         let mut fallback = plan(true, 20_880);
         fallback.protocol = Protocol::Dash;
-        assert!(fallback.fit_copy_cues(&[1200, 6120, 11_040, 15_960, 20_880], false));
+        assert!(fallback.fit_copy_cues(&[1200, 6120, 11_040, 15_960, 20_880], false).unwrap());
         assert!(fallback.dash_timeline.is_empty());
-        assert_eq!(fallback.segment_length_ms, Some(8000));
+        assert_eq!(fallback.segment_length, Some(8));
     }
 
     #[test]
