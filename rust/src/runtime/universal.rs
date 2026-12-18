@@ -321,7 +321,7 @@ pub(crate) struct Plan {
     /// otherwise change it under the playlist the player already has.
     pub segment_length_ms: Option<u32>,
     /// Indexed copy boundaries in milliseconds, including zero and the title end.
-    pub dash_timeline: Vec<i64>,
+    pub dash_timeline: Arc<[i64]>,
     /// The live source has no audio now: a silent track of the plan's layout takes its place.
     pub silent_audio: bool,
     /// Ownership is internal; public conversion IDs remain opaque bearer handles.
@@ -429,6 +429,10 @@ fn chunk_end(head: &[u8]) -> Option<f64> {
         }
         at += size;
     }
+}
+
+fn max_gap_ms(times: &[i64]) -> i64 {
+    times.windows(2).map(|pair| pair[1] - pair[0]).max().unwrap_or(0)
 }
 
 /// First encoded/copied packet PTS for each representation in FFmpeg framecrc output.
@@ -613,13 +617,15 @@ impl Plan {
             // A live remux's segment is as long as its source's GOP allows, and players start
             // this far below the live edge: one segment, as close to FFmpeg's reader as it goes.
             if !self.dash_timeline.is_empty() {
-                self.dash_timeline.windows(2).map(|pair| ((pair[1] - pair[0] + 999) / 1000) as u64).max().unwrap_or(5)
+                let max = max_gap_ms(&self.dash_timeline);
+                if self.dash_timeline.len() >= 2 { (max.max(0) as u64).div_ceil(1000) } else { u64::from(DASH_COPY_SEGMENT) }
             } else if self.live() { u64::from(length) } else { (self.segment_ms() as u64 * 2).div_ceil(1000) },
             // Ours, not the reference's 2x segment: Plex Web's Shaka player starts only
             // once max(minBufferTime, 2 s) is buffered, so PT10S held every start for
-            // two 5 s segments (6.3 s to first frame on the test host, measured).
-            // Keep the measured five-second cap for fitted slots too: Plex Web
-            // otherwise waits for another chunk after a seek (2026-11-07).
+            // two 5 s segments (6.3 s to first frame on the test host, measured). A fitted
+            // slot is longer than that and no reason to buffer more: at PT12S a seek into the
+            // middle of a 12 s slot sat 4-8 s on 5.7 s of buffer until the next chunk closed
+            // (Plex Web on the test rig, 2026-11-07); at PT5S it goes on from the chunk it has.
             self.segment_ms().min(i64::from(DASH_COPY_SEGMENT) * 1000) as f64 / 1000.0
         );
         let mut id = 0;
@@ -685,20 +691,28 @@ impl Plan {
 
     /// Uneven cues need explicit cuts: rounding their largest gap into a fixed
     /// duration can skip a keyframe, merging video slots while audio keeps counting.
-    fn fit_copy_segments(&mut self) {
-        if self.protocol != Protocol::Dash || self.live() { return; }
-        let Some(video) = self.video.as_ref().filter(|video| video.copy) else { return };
+    /// Returns `true` when uneven cues needed variable timing but `can_timeline` was false.
+    fn fit_copy_segments(&mut self, can_timeline: bool) -> bool {
+        if self.protocol != Protocol::Dash || self.live() { return false; }
+        let Some(video) = self.video.as_ref().filter(|video| video.copy) else { return false };
         let begun = Instant::now();
         let read = |offset, length| {
             let remaining = Duration::from_secs(5).checked_sub(begun.elapsed()).filter(|time| !time.is_zero()).ok_or("video index read budget exhausted")?;
             read_range_with_timeout(&self.url, self.auth.as_deref(), offset, length, remaining)
         };
-        match super::mkvsubs::video_cues(&read, video.index, self.duration_ms) {
-            Ok(cues) => self.fit_copy_cues(&cues),
-            Err(error) if error.contains("answered 200 to a range") => info!("TRANSCODE video index unavailable: {error}; retaining default slots"),
-            Err(error) => debug!("TRANSCODE video index unavailable: {error}; retaining default slots"),
-        }
+        let skipped = match super::mkvsubs::video_cues(&read, video.index, self.duration_ms) {
+            Ok(cues) => self.fit_copy_cues(&cues, can_timeline),
+            Err(error) if error.contains("answered 200 to a range") => {
+                info!("TRANSCODE video index unavailable: {error}; retaining default slots");
+                false
+            }
+            Err(error) => {
+                debug!("TRANSCODE video index unavailable: {error}; retaining default slots");
+                false
+            }
+        };
         debug!("TRANSCODE video index fitted in {:.3}s", begun.elapsed().as_secs_f64());
+        skipped
     }
 
     /// An index that stops early must not create a title-sized copy slot.
@@ -713,24 +727,30 @@ impl Plan {
         self.segment_length_ms = Some((((gap_ms + 1999) / 1000).max(i64::from(DASH_COPY_SEGMENT)) * 1000) as u32);
     }
 
-    fn fit_copy_cues(&mut self, cues: &[i64]) {
-        let gap = cues.windows(2).map(|pair| pair[1] - pair[0]).max().unwrap_or(0);
+    fn fit_copy_cues(&mut self, cues: &[i64], can_timeline: bool) -> bool {
+        let gap = max_gap_ms(cues);
         let opening = cues.first().copied().unwrap_or(0);
         let fitted_gap = gap.max(opening).saturating_add(opening);
         if fitted_gap > Self::FITTED_SLOT_CAP_MS {
             self.fit_copy_gap(fitted_gap);
-            return;
+            return false;
         }
         // Leave ordinary short-GOP files on their existing five-second slots.
         // Include the opening offset so delayed video cannot consume that margin.
-        if fitted_gap < 4500 { return; }
+        if fitted_gap < 4500 { return false; }
         // A fixed template needs the opening keyframe on its grid too. A
         // shorter lead-in shifts every later cut, even with a regular cadence.
         let regular = cues.first() == Some(&0) && cues[..cues.len() - 1].windows(2).all(|pair| pair[1] - pair[0] == gap);
         if (1000..=20_000).contains(&gap) && regular {
             self.segment_length_ms = Some(gap as u32);
-        } else {
+            false
+        } else if can_timeline {
             self.fit_copy_timeline(cues, if cfg!(windows) { 1000 } else { 4000 });
+            false
+        } else {
+            // Preserve the opening-offset margin when falling back to fixed slots.
+            self.fit_copy_gap(fitted_gap);
+            true
         }
     }
 
@@ -749,7 +769,7 @@ impl Plan {
             }
         }
         times.push(self.duration_ms);
-        self.dash_timeline = times;
+        self.dash_timeline = times.into();
         self.segment_length_ms = Some(DASH_COPY_SEGMENT * 1000);
         debug!("TRANSCODE uneven video index: using variable DASH copy segments on the source timeline");
     }
@@ -1313,7 +1333,9 @@ fn ffmpeg_run_args_at(plan: &Plan, path: Path, hardware: &Hardware, start: i64, 
     }
     // A remux's pre-roll from the keyframe before the seek keeps its negative time, so
     // with the offset every packet lands on its true time on the title's clock.
-    // DASH must shift negative AAC priming/B-frame timestamps before writing tfdt.
+    // AAC's priming (and a copied stream's B-frame dts) starts a title below zero, and
+    // `frag_discont` writes that as a wrapped 64-bit `tfdt` (measured: 4.2e14 s on the
+    // first audio fragment). Shift a run that would go negative up to zero instead.
     let timestamps = if plan.protocol == Protocol::Dash { "make_non_negative" } else { "disabled" };
     push(&mut args, &["-dn", "-map_metadata", "-1", "-map_chapters", "-1", "-avoid_negative_ts", timestamps]);
     if let Some(seconds) = tail {
@@ -1338,7 +1360,10 @@ fn ffmpeg_run_args_at(plan: &Plan, path: Path, hardware: &Hardware, start: i64, 
             // muxer follows these boundaries instead of incrementing a fixed DASH
             // slot for every keyframe after a timestamp jump. Each output is a
             // fragmented MP4 using one muxer per track across all chunks.
-            push(&mut args, &["-flags", "+global_header", "-output_ts_offset", &offset.to_string()]);
+            push(&mut args, &["-flags", "+global_header"]);
+            if offset > 0.0 {
+                push(&mut args, &["-output_ts_offset", &offset.to_string()]);
+            }
             // The nested MP4 muxers must keep absolute tfdt timestamps too.
             // Two escaping levels: tee's slave options, then segment's options.
             // With edit lists enabled, movenc uses the first packet's PTS as
@@ -1368,6 +1393,7 @@ fn ffmpeg_run_args_at(plan: &Plan, path: Path, hardware: &Hardware, start: i64, 
                 outputs.push(format!("[select={kind}:{options}]{file}"));
             }
             push(&mut args, &["-f", "tee", &outputs.join("|")]);
+            soft_subtitle_output(&mut args, plan, run, offset, dir);
             return args;
         }
         // One fragmented MP4 per representation, `init-<rep>.m4s` and `chunk-<rep>-<n>.m4s`
@@ -2276,12 +2302,16 @@ impl DashStart {
 
     /// Read the source index outside the runtime lock before publishing its timing.
     pub fn fit(&mut self) {
-        self.plan.fit_copy_segments();
-        if !self.plan.dash_timeline.is_empty() && !self.transcoder.version().is_some_and(|major| major >= 6) {
-            let gap = self.plan.dash_timeline.windows(2).map(|pair| pair[1] - pair[0]).max().unwrap_or(0);
-            self.plan.dash_timeline.clear();
+        let can_timeline = self.transcoder.version().is_some_and(|major| major >= 6);
+        let mut skipped = self.plan.fit_copy_segments(can_timeline);
+        if !can_timeline && !self.plan.dash_timeline.is_empty() {
+            let gap = max_gap_ms(&self.plan.dash_timeline);
+            self.plan.dash_timeline = Arc::default();
             self.plan.segment_length_ms = None;
             self.plan.fit_copy_gap(gap);
+            skipped = true;
+        }
+        if skipped {
             warning!("TRANSCODE {}: variable DASH timing requires FFmpeg 6 or newer; using fixed slots", self.session.id);
         }
     }
@@ -2931,11 +2961,25 @@ impl Transcoder {
     /// The segment muxer measures explicit cuts relative to its first packet, which
     /// can precede the requested cue. Probe the same copy/encode pipeline until both
     /// origins are known, then cancel it; no full media scan or video decode is needed.
-    fn timeline_origins(&self, session: &Arc<Session>, args: &[String]) -> Result<Vec<f64>, String> {
-        let mut probe = args.to_vec();
-        let output = probe.iter().rposition(|arg| arg == "-f").ok_or("missing timeline output")?;
-        probe.truncate(output);
+    fn timeline_probe_args(args: &[String]) -> Result<Vec<String>, &'static str> {
+        // Match `-f tee` so any trailing soft-subtitle output (`-f ass`) is dropped too,
+        // and strip `-progress` so progress output cannot mix into framecrc on stdout.
+        let output = args.windows(2).position(|pair| pair == ["-f", "tee"]).ok_or("missing timeline output")?;
+        let mut probe = Vec::with_capacity(output + 3);
+        let mut iter = args[..output].iter();
+        while let Some(arg) = iter.next() {
+            if arg == "-progress" {
+                let _ = iter.next();
+                continue;
+            }
+            probe.push(arg.clone());
+        }
         probe.extend(["-f", "framecrc", "pipe:1"].into_iter().map(str::to_string));
+        Ok(probe)
+    }
+
+    fn timeline_origins(&self, session: &Arc<Session>, run: u64, args: &[String]) -> Result<Vec<f64>, String> {
+        let probe = Self::timeline_probe_args(args)?;
         let mut command = Command::new(&self.ffmpeg);
         command.args(probe).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
         let mut child = spawn_tied(command).map_err(|error| error.to_string())?;
@@ -2950,7 +2994,7 @@ impl Transcoder {
         });
         // Stop kills the registered child, closing stdout and waking the reader.
         // Check again here in case it stopped before the child was registered.
-        let result = if session.stopped.load(Ordering::SeqCst) {
+        let result = if session.stopped.load(Ordering::SeqCst) || session.run.load(Ordering::SeqCst) != run {
             Err("cancelled".to_string())
         } else {
             rx.recv_timeout(Duration::from_secs(15))
@@ -2991,18 +3035,27 @@ impl Transcoder {
         if let Ok(mut cover) = session.cover.lock() {
             cover.run_limit = cover.limit(session.plan.segment_start_ms(start));
         }
+        if let Some(sidecar) = &session.plan.sidecar {
+            if let Err(err) = std::fs::write(session.dir.join(sidecar.file_name()), &sidecar.content) {
+                warning!("TRANSCODE {} cannot write its subtitle: {err}", session.id);
+            }
+        }
+        if let Some(Err(err)) = session.plan.vobsub.as_ref().map(|vobsub| vobsub.write(&session.dir, session.plan.auth.as_deref())) {
+            warning!("TRANSCODE {} cannot read its VobSub: {err}", session.id);
+        }
+        let cancelled = || session.stopped.load(Ordering::SeqCst) || session.run.load(Ordering::SeqCst) != run;
         // The run names its soft subtitle file (`soft_subtitle_file`), so it is counted first.
         let mut args = ffmpeg_run_args(&plan, path, &hardware, start, run, &session.dir);
         if !plan.dash_timeline.is_empty() {
             for attempt in 1..=3 {
-                if session.stopped.load(Ordering::SeqCst) || session.run.load(Ordering::SeqCst) != run { return; }
-                match self.timeline_origins(session, &args) {
+                if cancelled() { return; }
+                match self.timeline_origins(session, run, &args) {
                     Ok(origins) => {
                         args = ffmpeg_run_args_at(&plan, path, &hardware, start, run, &session.dir, Some(&origins));
                         break;
                     }
                     Err(error) => {
-                        if session.stopped.load(Ordering::SeqCst) || session.run.load(Ordering::SeqCst) != run { return; }
+                        if cancelled() { return; }
                         if attempt < 3 {
                             warning!("TRANSCODE {} seek timing attempt {attempt}: {error}; retrying", session.id);
                             continue;
@@ -3014,15 +3067,7 @@ impl Transcoder {
                 }
             }
         }
-        if session.stopped.load(Ordering::SeqCst) || session.run.load(Ordering::SeqCst) != run { return; }
-        if let Some(sidecar) = &session.plan.sidecar {
-            if let Err(err) = std::fs::write(session.dir.join(sidecar.file_name()), &sidecar.content) {
-                warning!("TRANSCODE {} cannot write its subtitle: {err}", session.id);
-            }
-        }
-        if let Some(Err(err)) = session.plan.vobsub.as_ref().map(|vobsub| vobsub.write(&session.dir, session.plan.auth.as_deref())) {
-            warning!("TRANSCODE {} cannot read its VobSub: {err}", session.id);
-        }
+        if cancelled() { return; }
         debug!(
             "TRANSCODE {} run {run}: {}",
             session.id,
@@ -3151,8 +3196,11 @@ impl Transcoder {
         let done_at = |index: i64| if session.plan.protocol == Protocol::Dash && !timeline { index } else { index + 1 };
         let mut next = start;
         let mut progressed = Instant::now();
-        // Fitted slots already accommodate the index. Serve them as they close,
-        // without holding another complete chunk for the late-gap check.
+        // A slot fitted to the index (`fit_copy_gap`, the only way a DASH copy gets a
+        // `segment_length_ms`) already holds every keyframe gap, so its chunks need no late check
+        // and are served as they close: the check held each one back until the next had
+        // closed too, a whole slot of media before the first frame (24 s on the test rig's
+        // 61 s slots, where the chunk itself was done at 14 s; 2026-11-07).
         let copied_dash = session.plan.protocol == Protocol::Dash && !timeline && session.plan.segment_length_ms.is_none()
             && session.plan_now().video.is_some_and(|video| video.copy);
         // Since when the player has been waiting on this run's subtitle hold.
@@ -4378,7 +4426,7 @@ impl Runtime {
                 || headers.get("x-plex-incomplete-segments").map(String::as_str) == Some("1"),
             copyts: query.get("copyts").map(String::as_str) == Some("1"),
             segment_length_ms: None,
-            dash_timeline: Vec::new(),
+            dash_timeline: Arc::default(),
             silent_audio: false,
             account: self.viewer.id,
             playback: self.playback_session(query, headers),
@@ -4984,7 +5032,7 @@ mod tests {
             incomplete_segments: true,
             copyts: false,
             segment_length_ms: None,
-            dash_timeline: Vec::new(),
+            dash_timeline: Arc::default(),
             silent_audio: false,
             account: accounts::OWNER,
             playback: "p".into(),
@@ -5110,14 +5158,14 @@ mod tests {
         ] {
             let mut copy = plan(true, *cues.last().unwrap());
             copy.protocol = Protocol::Dash;
-            copy.fit_copy_cues(&cues);
+            copy.fit_copy_cues(&cues, true);
             assert!(copy.dash_timeline.is_empty(), "{cues:?}");
             assert_eq!(copy.segment_length_ms, None, "{cues:?}");
             assert_eq!(copy.segment_ms(), 5000);
         }
         let mut delayed = plan(true, 16_000);
         delayed.protocol = Protocol::Dash;
-        delayed.fit_copy_cues(&[500, 4500, 8500, 12_500, 16_000]);
+        delayed.fit_copy_cues(&[500, 4500, 8500, 12_500, 16_000], true);
         assert!(!delayed.dash_timeline.is_empty(), "the opening offset consumes the safety margin");
     }
 
@@ -5130,13 +5178,13 @@ mod tests {
         ] {
             let mut copy = plan(true, *cues.last().unwrap());
             copy.protocol = Protocol::Dash;
-            copy.fit_copy_cues(&cues);
+            copy.fit_copy_cues(&cues, true);
             assert!(!copy.dash_timeline.is_empty(), "{cues:?}");
             assert!(copy.dash_timeline.iter().all(|time| cues.contains(time)));
             assert_eq!(copy.segment_start_ms(1), cues[1]);
         }
         let mut copy = plan(true, 20_880);
-        copy.fit_copy_cues(&[1200, 6120, 11_040, 15_960, 20_880]);
+        copy.fit_copy_cues(&[1200, 6120, 11_040, 15_960, 20_880], true);
         assert_eq!(copy.dash_timeline[1], 6120, "a delayed first frame is not a segment boundary");
     }
 
@@ -5191,7 +5239,7 @@ mod tests {
         std::fs::create_dir_all(&temp).unwrap();
         let mut p = plan(false, 30_000);
         p.protocol = Protocol::Dash;
-        p.dash_timeline = vec![0, 4920, 9840, 15000, 20000, 25000, 30000];
+        p.dash_timeline = Arc::from([0, 4920, 9840, 15000, 20000, 25000, 30000]);
         for version in [None, Some(4), Some(5), Some(6), Some(8)] {
             let transcoder = Arc::new(Transcoder {
                 ffmpeg: PathBuf::from("ffmpeg"), root: temp.clone(), hardware: Mutex::new(Hardware::software()),
@@ -5261,7 +5309,7 @@ mod tests {
         let mut copy = plan(true, 90_000);
         copy.protocol = Protocol::Dash;
         copy.fit_copy_timeline(&[0, 1000, 5000, 10_000, 15_000, 80_000, 85_000, 90_000], 4000);
-        assert_eq!(copy.dash_timeline, [0, 5000, 10_000, 15_000, 80_000, 85_000, 90_000]);
+        assert_eq!(copy.dash_timeline.as_ref(), &[0, 5000, 10_000, 15_000, 80_000, 85_000, 90_000]);
         assert_eq!(copy.segment_seconds(), 5);
         assert_eq!(copy.segment_count(), 6);
         assert_eq!(copy.segment_start_ms(4), 80_000);
@@ -5273,6 +5321,22 @@ mod tests {
         let args = ffmpeg_args(&copy, Path::Software, &Hardware::software(), 4, std::path::Path::new("/tmp/x"));
         assert_eq!(args[args.iter().position(|arg| arg == "-ss").unwrap() + 1], "80");
         assert!(args.iter().any(|arg| arg.contains("segment_times=85")));
+        // Soft subtitles still attach as a second output behind `-f tee`, and start 0 omits `-output_ts_offset`.
+        copy.soft_subtitle = Some(2);
+        let at_zero = ffmpeg_run_args(&copy, Path::Software, &Hardware::software(), 0, 7, std::path::Path::new("/tmp/x"));
+        assert!(!at_zero.iter().any(|arg| arg == "-output_ts_offset"));
+        let joined = at_zero.join(" ");
+        assert!(joined.contains("-f tee ") && joined.ends_with(&format!("-f ass {}", std::path::Path::new("/tmp/x").join("subs-00000007.ass").display())), "{joined}");
+        // Timing probe drops `-progress`, `-f tee`, and trailing `-f ass` outputs.
+        let probe = Transcoder::timeline_probe_args(&at_zero).unwrap();
+        assert!(!probe.iter().any(|arg| arg == "-progress" || arg == "tee" || arg == "ass"));
+        assert_eq!(&probe[probe.len() - 3..], &["-f", "framecrc", "pipe:1"]);
+        // Fixed-slot fallback (FFmpeg < 6) keeps the opening-offset margin.
+        let mut fallback = plan(true, 20_880);
+        fallback.protocol = Protocol::Dash;
+        assert!(fallback.fit_copy_cues(&[1200, 6120, 11_040, 15_960, 20_880], false));
+        assert!(fallback.dash_timeline.is_empty());
+        assert_eq!(fallback.segment_length_ms, Some(8000));
     }
 
     #[test]
@@ -6014,7 +6078,7 @@ mod tests {
             });
             let mut p = plan(true, 30_000);
             p.protocol = Protocol::Dash;
-            p.dash_timeline = vec![0, 5000, 25000, 30000];
+            p.dash_timeline = Arc::from([0, 5000, 25000, 30000]);
             let session = Session::new(mode, p, root.clone(), false);
             let worker = {
                 let transcoder = transcoder.clone();

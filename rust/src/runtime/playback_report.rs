@@ -218,6 +218,7 @@ impl Runtime {
         name: &str,
         refusal: Option<&str>,
         plan: Option<&universal::Plan>,
+        video_disabled: bool,
         capped: bool,
         denied: Option<super::limits::AdmissionError>,
     ) {
@@ -256,6 +257,8 @@ impl Runtime {
         report["serverMaxKbps"] = json!(self.stream_bitrate_limit(query));
         report["decision"] = if denied.is_some() {
             json!("playback denied")
+        } else if video_disabled {
+            json!("video conversion disabled")
         } else if capped {
             json!("server conversion limit")
         } else if let Some(plan) = plan {

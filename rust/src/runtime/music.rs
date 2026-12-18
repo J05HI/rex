@@ -1455,7 +1455,7 @@ impl Runtime {
             incomplete_segments: false,
             copyts: false,
             segment_length_ms: Some(1000),
-            dash_timeline: Vec::new(),
+            dash_timeline: Default::default(),
             silent_audio: false,
             account: self.viewer.id,
             playback: self.playback_session(query, headers),

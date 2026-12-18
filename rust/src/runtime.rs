@@ -11964,8 +11964,7 @@ impl Runtime {
         let converting = converting.filter(|_| !video_disabled && !capped);
         if query.contains_key(downloads::DOWNLOAD_MARK) {
             self.download_plan = converting.clone();
-        }
-        if !query.contains_key(downloads::DOWNLOAD_MARK) {
+        } else {
             // Conversion refusals return before admission. For playable decisions
             // report the same admission result that determines the HTTP status.
             let denied = if refusal.is_none() || converting.is_some() {
@@ -11978,7 +11977,7 @@ impl Runtime {
                 None
             };
             self.explain_decision(query, headers, &key, &media_rows, media_index, &selected_for_engine,
-                &profile_name, refusal.as_deref(), converting.as_ref(), capped, denied);
+                &profile_name, refusal.as_deref(), converting.as_ref(), video_disabled, capped, denied);
             if let Some(error) = denied {
                 return Response::error(503, error.reason());
             }
